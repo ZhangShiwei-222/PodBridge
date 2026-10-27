@@ -216,16 +216,17 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         && (r.BoundDeviceAddress is null || r.BoundDeviceAddress == SelectedDevice?.BluetoothAddress);
     private bool Identified(AirPodsReading reading) => SelectedDevice is not null && reading.BoundDeviceAddress == SelectedDevice.BluetoothAddress;
     private bool Bound => SelectedDevice is not null && CurrentReading is not null && (Identified(CurrentReading) || (_boundDeviceId == SelectedDevice.Id && _boundAddress == CurrentReading.AdvertisementAddress));
-    public string DeviceName => SelectedDevice?.Name ?? CurrentReading?.ModelName ?? "添加你的耳机";
+    private bool DisplayFresh => Fresh && CurrentReading is { } reading && (Identified(reading) || (_qa && Bound));
+    public string DeviceName => SelectedDevice?.Name ?? "添加你的耳机";
     public string ConnectionText => SelectedDevice is null ? "尚未选择配对设备" : SelectedDevice.IsConnected ? "已连接" : "未连接";
     public string BatterySourceText => _leftComponent is not null && PreciseFresh(_leftComponent.Value) ? "AAP · 1% 步进（已实物校准）"
-        : CurrentReading is null ? "等待 BLE 广播" : Fresh ? CurrentReading.BatteryResolutionPercent == 1 ? "BLE 加密电量 · 1% 步进（实验解码）" : "BLE 广播 · 10% 步进" : "上次接收已过期";
+        : CurrentReading is null || (!Identified(CurrentReading) && !_qa) ? "等待所选耳机的身份匹配广播" : DisplayFresh ? CurrentReading.BatteryResolutionPercent == 1 ? "BLE 加密电量 · 1% 步进（实验解码）" : "BLE 广播 · 10% 步进" : "上次接收已过期";
     public string LeftBatteryText => _leftComponent is not null && PreciseFresh(_leftComponent.Value) ? Percent(_preciseComponents[_leftComponent.Value].Percent, _preciseComponents[_leftComponent.Value].Status == 1)
-        : Fresh ? Percent(CurrentReading?.LeftBattery, CurrentReading?.LeftCharging) : "—";
+        : DisplayFresh ? Percent(CurrentReading?.LeftBattery, CurrentReading?.LeftCharging) : "—";
     public string RightBatteryText => _leftComponent is not null && PreciseFresh((byte)(_leftComponent == 2 ? 4 : 2)) ? Percent(_preciseComponents[(byte)(_leftComponent == 2 ? 4 : 2)].Percent, _preciseComponents[(byte)(_leftComponent == 2 ? 4 : 2)].Status == 1)
-        : Fresh ? Percent(CurrentReading?.RightBattery, CurrentReading?.RightCharging) : "—";
+        : DisplayFresh ? Percent(CurrentReading?.RightBattery, CurrentReading?.RightCharging) : "—";
     public string CaseBatteryText => PreciseFresh(8) ? Percent(_preciseComponents[8].Percent, _preciseComponents[8].Status == 1)
-        : Fresh && CurrentReading?.CaseBattery is not null ? Percent(CurrentReading.CaseBattery, CurrentReading.CaseCharging)
+        : DisplayFresh && CurrentReading?.CaseBattery is not null ? Percent(CurrentReading.CaseBattery, CurrentReading.CaseCharging)
         : _caseBattery is not null && _caseAt is not null ? $"{_caseBattery}% · 上次已知" : "—";
     public string LastSeenText => CurrentReading is null ? "尚未收到广播。请打开盒盖并靠近电脑。" : $"更新于 {CurrentReading.ReceivedAt.LocalDateTime:HH:mm:ss} · {CurrentReading.ModelName} · {CurrentReading.Rssi} dBm";
     public string AttributionText => CurrentReading is { BatteryResolutionPercent: 1 } precise && precise.BoundDeviceAddress == SelectedDevice?.BluetoothAddress
@@ -239,8 +240,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         if (IsVisible || !_ready) Changed(nameof(SidebarStatus));
         if (IsVisible || !_ready)
             foreach (string property in new[] { nameof(DeviceName), nameof(ConnectionText), nameof(BatterySourceText), nameof(LeftBatteryText), nameof(RightBatteryText), nameof(CaseBatteryText), nameof(LastSeenText), nameof(AttributionText), nameof(CanManageBluetoothProfiles), nameof(CanManageBluetoothRadio), nameof(CanReadAapConfiguration), nameof(CanApplyAapMicrophone), nameof(AapHardwareControlsEnabled) }) Changed(property);
-        _shell?.UpdateBattery(Fresh ? CurrentReading?.LeftBattery : null, Fresh ? CurrentReading?.RightBattery : null,
-            Fresh ? CurrentReading?.CaseBattery : null, DeviceName, Fresh && (CurrentReading?.LeftCharging == true || CurrentReading?.RightCharging == true));
+        _shell?.UpdateBattery(DisplayFresh ? CurrentReading?.LeftBattery : null, DisplayFresh ? CurrentReading?.RightBattery : null,
+            DisplayFresh ? CurrentReading?.CaseBattery : null, DeviceName, DisplayFresh && (CurrentReading?.LeftCharging == true || CurrentReading?.RightCharging == true));
         if (_batteryPopup?.IsVisible == true) _batteryPopup.Update(PopupData(false));
     }
     private void SetOption(bool old, bool value, Action set, string property)
@@ -288,7 +289,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 if (oldest is not null) Candidates.Remove(oldest); else return;
             }
             candidate = new CandidateView(reading); Candidates.Add(candidate);
-            if (SelectedCandidate is null) SelectedCandidate = candidate;
+            if (SelectedCandidate is null && _developerMode) SelectedCandidate = candidate;
         }
         else candidate.Update(reading);
         // Follow this paired device across private-address rotations, even if a
@@ -298,7 +299,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             && reading.BoundDeviceAddress == SelectedDevice.BluetoothAddress)
             SelectedCandidate = candidate;
         if (candidate != SelectedCandidate) return;
-        if (Bound && reading.CaseBattery is not null) { _caseBattery = reading.CaseBattery; _caseAt = reading.ReceivedAt; }
+        if (Identified(reading) && reading.CaseBattery is not null) { _caseBattery = reading.CaseBattery; _caseAt = reading.ReceivedAt; }
         if (Bound && SelectedDevice is not null && _popupPolicy.Observe(SelectedDevice.BluetoothAddress, reading.CaseOpen, reading.ReceivedAt, DateTimeOffset.Now) && ShowPopup)
         {
             BannerText = "已识别你的 AirPods，开盖弹窗已显示。";
@@ -543,7 +544,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                     if (SelectedDevice is null || SelectedCandidate is null || !Fresh) { ActivityText = "请选择配对耳机和新鲜广播后再关联。"; break; }
                     ++_contextGeneration; _boundDeviceId = SelectedDevice.Id; _boundAddress = SelectedCandidate.Address; _previousCaseOpen = CurrentReading?.CaseOpen;
                     _automation.Reset(); _lowBatteryShown = false;
-                    _caseBattery = CurrentReading?.CaseBattery; _caseAt = _caseBattery is null ? null : CurrentReading?.ReceivedAt;
+                    _caseBattery = CurrentReading is { } associated && Identified(associated) ? associated.CaseBattery : null; _caseAt = _caseBattery is null ? null : CurrentReading?.ReceivedAt;
                     BannerText = "当前广播已手动关联。请用开盖/摘戴确认是否对应这副耳机。"; RefreshLabels(); break;
                 case "start-aap":
                     if (SelectedDevice is null) { ActivityText = "请先选择已配对耳机。"; break; }

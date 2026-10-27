@@ -261,6 +261,13 @@
                     </Button>
                 </StackPanel>
                 <StackPanel Grid.Row="2">
+                    <Grid Margin="14,0,14,6">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <TextBlock Text="开机自启动" VerticalAlignment="Center"/>
+                        <CheckBox Grid.Column="1" IsChecked="{Binding StartWithWindows, Mode=TwoWay}" Style="{StaticResource Toggle}"
+                                  AutomationProperties.Name="开机自启动快捷开关" ToolTip="登录 Windows 后自动在后台监听耳机"/>
+                    </Grid>
+                    <TextBlock Text="登录 Windows 后自动运行" Style="{StaticResource Description}" Margin="14,0,14,14"/>
                     <TextBlock Text="{Binding SidebarStatus}" Style="{StaticResource Description}" Margin="14,0,14,14"/>
                     <Button Tag="exit" Click="ActionClick" Style="{StaticResource NavButton}"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8BB;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Width="30"/><TextBlock Text="退出"/></StackPanel></Button>
                 </StackPanel>

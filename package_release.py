@@ -30,6 +30,7 @@ source.update(ROOT / name for name in ('qa/core-audio-read/Read.csproj', 'qa/cor
 source.update(ROOT / name for name in ('qa/popup-lifecycle/Check.csproj', 'qa/popup-lifecycle/Program.cs', 'qa/ACCEPTANCE-044.md', 'qa/popup-baseline-043-verified-20261027-170907625.json', 'qa/popup-fixed-044-verified-20261027-170916540.json'))
 source.add(ROOT / 'qa/ACCEPTANCE-045.md')
 source.add(ROOT / 'qa/SINGLE-FILE-045.md')
+source.update(ROOT / name for name in ('qa/STARTUP-046.md', 'qa/startup-option-046/Check.csproj', 'qa/startup-option-046/Program.cs'))
 source.update((ROOT / 'Properties' / 'PublishProfiles').glob('*.pubxml'))
 source.update(ROOT / name for name in ('qa/PARITY-MATRIX.md', 'qa/ACCEPTANCE-030.md', 'qa/EAR-DETECTION-031.md', 'qa/ACCEPTANCE-040.md', 'qa/ACCEPTANCE-042.md', 'qa/ACCEPTANCE-043.md', 'qa/Test-AapPreflight.ps1', 'qa/AAP-CONFIGURATION-20261027.md'))
 

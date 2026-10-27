@@ -1,12 +1,12 @@
 # PodBridge
 
-Windows 上的 AirPods 助手。当前版本 **0.4.5**，主要以 AirPods 2 完成本机验证。
+Windows 上的 AirPods 助手。当前版本 **0.4.6**，主要以 AirPods 2 完成本机验证。
 
 ## 下载与运行
 
-从 [Releases](https://github.com/ZhangShiwei-222/PodBridge/releases) 下载 `PodBridge-0.4.5-win-x64.exe`，双击运行。单文件内置 .NET/WPF 运行库、动画与使用指南，适用于 Windows 10/11 x64。
+从 [Releases](https://github.com/ZhangShiwei-222/PodBridge/releases) 下载 `PodBridge-0.4.6-win-x64.exe`，双击运行。单文件内置 .NET/WPF 运行库、动画与使用指南，适用于 Windows 10/11 x64。
 
-关闭主窗口后继续在托盘运行；可在首选项中开启登录自启动。同一时间只运行一个实例。
+主窗口左下角可直接切换“开机自启动”，与首选项中的同名开关同步。关闭主窗口后继续在托盘运行。同一时间只运行一个实例。
 
 ## 已实现
 

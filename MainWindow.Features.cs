@@ -46,7 +46,7 @@ public partial class MainWindow
     public string EarDetectionStatus { get => _earDetectionStatus; private set { if (_earDetectionStatus == value) return; _earDetectionStatus = value; Changed(); } }
     private void TraceEarCheck(string reason, string? session = null, bool? playing = null)
     {
-        var r = CurrentReading;
+        var r = DisplayFresh ? CurrentReading : null;
         string Side(bool? value) => value is null ? "未知" : value.Value ? "戴入" : "摘下";
         string label = reason switch
         {
