@@ -1,0 +1,27 @@
+{
+  "assembly": "D:\\AI\\codex\\PodBridge\\qa\\popup-lifecycle\\bin\\x64\\Release\\net8.0-windows10.0.19041.0\\PodBridge.dll",
+  "version": "0.4.3.0",
+  "results": [
+    {
+      "name": "close-during-pending-connection",
+      "passed": false
+    },
+    {
+      "name": "timeout-survives-pending-connection-and-updates",
+      "passed": false
+    },
+    {
+      "name": "repeated-dismiss-completes-fade",
+      "passed": true
+    },
+    {
+      "name": "rapid-reopen-preserves-new-window",
+      "passed": false
+    },
+    {
+      "name": "real-case-card-has-bounded-lifetime-without-close-advertisement",
+      "passed": false
+    }
+  ],
+  "hardwareActions": false
+}

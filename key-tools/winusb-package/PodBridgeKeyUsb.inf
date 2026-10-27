@@ -1,0 +1,37 @@
+; Temporary user-mode HCI transport for the single reviewed Intel 8087:0026 radio.
+; This package installs no third-party SYS and changes no global/class filters.
+; The controlling script enforces the exact USB instance before any mutation.
+[Version]
+Signature="$Windows NT$"
+Class=USBDevice
+ClassGuid={88BAE032-5A81-49f0-BC3D-A4FF138216D6}
+Provider=%ProviderName%
+CatalogFile=PodBridgeKeyUsb.cat
+DriverVer=10/24/2026,0.1.0.0
+PnpLockdown=1
+
+[Manufacturer]
+%ProviderName%=Models,NTamd64.10.0...19041
+
+[Models.NTamd64.10.0...19041]
+%DeviceDescription%=KeyUsb_Install,USB\VID_8087&PID_0026
+
+[KeyUsb_Install.NT]
+Include=winusb.inf
+Needs=WINUSB.NT
+
+[KeyUsb_Install.NT.HW]
+Include=winusb.inf
+Needs=WINUSB.NT.HW
+AddReg=KeyUsb_Interface
+
+[KeyUsb_Install.NT.Services]
+Include=winusb.inf
+Needs=WINUSB.NT.Services
+
+[KeyUsb_Interface]
+HKR,,DeviceInterfaceGUIDs,0x00010000,"{B9235EF6-1A43-4777-BC60-60F637E365FD}"
+
+[Strings]
+ProviderName="PodBridge local HCI transport"
+DeviceDescription="PodBridge temporary Intel Bluetooth HCI (Microsoft WinUSB)"

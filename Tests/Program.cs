@@ -1,0 +1,66 @@
+global using System;
+global using System.Collections.Generic;
+global using System.Linq;
+using PodBridge;
+using PodBridge.Services;
+using PodBridge.Tests;
+int passed = 0;
+void Check(bool condition, string message)
+{
+    if (!condition) throw new InvalidOperationException("FAILED: " + message);
+    passed++;
+}
+DecoderCases.Run(Check);
+AutomationCases.Run(Check);
+EarVolumeCases.Run(Check);
+OutputRoutingCases.Run(Check);
+var identityFirst = new AirPodsReading("AirPods 2", 0x200f, 100, -50, 90, 90, null, false, false, false,
+    true, true, null, DateTimeOffset.UtcNow, BoundDeviceAddress: 123);
+var identityRotated = identityFirst with { AdvertisementAddress = 200 };
+Check(PodBridge.Protocol.ReadingIdentity.SameSelectedDevice(identityFirst, identityRotated, 123), "IRK-identified advertiser rotation preserves selected device context");
+Check(!PodBridge.Protocol.ReadingIdentity.SameSelectedDevice(identityFirst, identityRotated with { BoundDeviceAddress = null }, 123), "Same model without IRK identity cannot preserve context");
+Check(!PodBridge.Protocol.ReadingIdentity.SameSelectedDevice(identityFirst, identityRotated with { BoundDeviceAddress = 456 }, 123), "Different paired device cannot inherit automation");
+Check(!PodBridge.Protocol.ReadingIdentity.SameSelectedDevice(null, identityRotated, 123), "First advertiser does not inherit absent baseline");
+Check(!PodBridge.Protocol.ReadingIdentity.SameSelectedDevice(identityFirst, identityRotated, null), "No selected device cannot inherit context");
+AapCases.Run(Check);
+AapConfigurationCases.Run(Check);
+OpenAapAbiCases.Run(Check);
+EncryptedBleCases.Run(Check);
+KeyStoreCases.Run(Check);
+ShellCases.Run(Check);
+TrayRendererCases.Run(Check);
+AutoReconnectCases.Run(Check);
+CasePopupLifecycleCases.Run(Check);
+var reconnectPower = new PodBridge.Protocol.ReconnectPowerPolicy();
+var powerReading = identityFirst with { LeftInCase = true, RightInCase = true, CaseOpen = false };
+Check(!reconnectPower.Observe(powerReading) && !reconnectPower.CanTry(TimeSpan.FromHours(1), false), "Known closed case suppresses reconnect after advertisements become silent");
+Check(reconnectPower.Observe(powerReading with { CaseOpen = true }) && reconnectPower.CanTry(TimeSpan.Zero, true), "Fresh lid open reconnects immediately despite previous closed case");
+reconnectPower.Result(false); reconnectPower.Result(false);
+Check(!reconnectPower.CanTry(TimeSpan.FromSeconds(3), false) && reconnectPower.CanTry(TimeSpan.FromSeconds(8), false), "Unavailable headphones back off rather than continuously paging");
+Check(reconnectPower.Observe(powerReading with { CaseOpen = true, LeftInCase = false }) && reconnectPower.CanTry(TimeSpan.Zero, true), "Fresh removal bypasses failed reconnect backoff");
+var popupPolicy = new PodBridge.Protocol.CasePopupPolicy();
+var popupNow = DateTimeOffset.Now;
+Check(popupPolicy.Observe(1, true, popupNow, popupNow), "First identified open case shows popup");
+Check(!popupPolicy.Observe(1, true, popupNow.AddSeconds(1), popupNow.AddSeconds(1)), "Continuous open ads do not repeat popup");
+Check(!popupPolicy.Observe(1, false, popupNow.AddSeconds(2), popupNow.AddSeconds(2)), "Closing does not show popup");
+Check(!popupPolicy.Observe(1, false, popupNow.AddSeconds(3), popupNow.AddSeconds(3)), "Stable closed samples rearm without showing");
+Check(popupPolicy.IsStablyClosed, "Stable closed state dismisses case popup");
+Check(popupPolicy.Observe(1, true, popupNow.AddSeconds(10), popupNow.AddSeconds(10)), "Reopening rearms popup");
+Check(!popupPolicy.IsStablyClosed, "Opening clears closed state");
+Check(!popupPolicy.Observe(1, true, popupNow.AddSeconds(9), popupNow.AddSeconds(10)), "Out of order does not retrigger");
+Check(popupPolicy.Observe(1, true, popupNow.AddSeconds(30), popupNow.AddSeconds(30)), "Quiet case disappearance rearms popup");
+Check(DesktopShell.TryParseHotkey("Ctrl+Alt+P", out var modifiers, out var key) && modifiers == 3 && key == 80, "Ctrl Alt P parsed");
+Check(DesktopShell.TryParseHotkey("Ctrl+Shift+F8", out modifiers, out key) && modifiers == 6 && key == 0x77, "F8 parsed");
+foreach (string invalid in new[] { "P", "Ctrl+Ctrl+P", "Win+P", "Alt+F13", "Ctrl+Unknown", "Ctrl+" })
+    Check(!DesktopShell.TryParseHotkey(invalid, out _, out _), "Reject invalid hotkey " + invalid);
+var settings = new SettingsStore(true).Load();
+var profile = new HeadphonePreferences { EarDetection = true, EarMode = "Both", ConnectionVolume = 120, LoweredVolume = -5 };
+profile.DisableHandsFreeOnConnect = true;
+profile.Apply(settings);
+Check(settings.DisableHandsFreeOnConnect && HeadphonePreferences.Capture(settings).DisableHandsFreeOnConnect, "Per-device Handsfree preference roundtrip");
+Check(settings.AutoEarDetection && settings.EarDetectionMode == "Both" && settings.ConnectionVolume == 100 && settings.LoweredVolume == 0, "Device profile restores choices and clamps volume");
+new HeadphonePreferences().Apply(settings);
+Check(!settings.DisableHandsFreeOnConnect, "New device does not automatically remove its microphone service");
+Check(!settings.AutoEarDetection && settings.ConnectionVolume == 30, "New device gets independent defaults");
+Check(!settings.AutoEarDetection && !settings.AutoPlayOnConnect && !settings.AutoPauseOnDisconnect && !settings.VoiceOver, "Automation and notification access disabled by default");
+Console.WriteLine($"PodBridge policy/decoder tests passed: {passed} assertions. Decoder exhaustively checked 131072 byte/side combinations plus malformed/fuzz payloads. No system controls executed.");

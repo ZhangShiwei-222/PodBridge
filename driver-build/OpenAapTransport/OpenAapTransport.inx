@@ -1,0 +1,63 @@
+[Version]
+Signature="$WINDOWS NT$"
+Class=Bluetooth
+ClassGuid={e0cbf06c-cd8b-4647-bb8a-263b43f0f974}
+Provider=%ProviderName%
+DriverVer=07/13/2026,0.1.0.0
+CatalogFile=OpenAapTransport.cat
+PnpLockdown=1
+
+[DestinationDirs]
+DefaultDestDir=13
+
+[SourceDisksNames]
+1=%DiskName%,,,
+
+[SourceDisksFiles]
+OpenAapTransport.sys=1
+
+[Manufacturer]
+%ManufacturerName%=Models,NTamd64.10.0...19041
+
+[Models.NTamd64.10.0...19041]
+; Safety interlock: this placeholder intentionally matches no real device. Replace it only in an
+; isolated hardware-test branch after provider/rollback preflight and model allowlisting exist.
+%DeviceDescription%=OpenAapTransport_Install,OPENAAP\LAB_ONLY_DO_NOT_BIND
+
+[OpenAapTransport_Install.NT]
+CopyFiles=DriverCopyFiles
+
+[DriverCopyFiles]
+OpenAapTransport.sys
+
+[OpenAapTransport_Install.NT.HW]
+AddReg=OpenAapDeviceSecurity
+
+[OpenAapDeviceSecurity]
+; SYSTEM and the deterministic NT SERVICE\OpenAapService service SID only. The service is not yet
+; packaged, which is an additional installation interlock for this prototype.
+HKR,,Security,0x00000000,"D:P(A;;GA;;;SY)(A;;GRGW;;;S-1-5-80-338174899-486652744-2947348461-344463959-1632533996)"
+
+[OpenAapTransport_Install.NT.Services]
+AddService=OpenAapTransport,%SPSVCINST_ASSOCSERVICE%,OpenAapTransport_Service
+
+[OpenAapTransport_Service]
+DisplayName=%ServiceDescription%
+ServiceType=1
+StartType=3
+ErrorControl=1
+ServiceBinary=%13%\OpenAapTransport.sys
+
+[OpenAapTransport_Install.NT.Wdf]
+KmdfService=OpenAapTransport,OpenAapTransport_Wdf
+
+[OpenAapTransport_Wdf]
+KmdfLibraryVersion=$KMDFVERSION$
+
+[Strings]
+SPSVCINST_ASSOCSERVICE=0x00000002
+ProviderName="OpenAAP contributors"
+ManufacturerName="OpenAAP contributors"
+DeviceDescription="OpenAAP AirPods transport prototype"
+ServiceDescription="OpenAAP AirPods transport prototype"
+DiskName="OpenAAP transport installation media"

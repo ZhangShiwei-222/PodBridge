@@ -1,0 +1,160 @@
+{
+  "retrievedUtc": "2026-10-26T10:22:45.8275426Z",
+  "manifestUrl": "https://mesu.apple.com/assets/com_apple_MobileAsset_SharingDeviceAssets/com_apple_MobileAsset_SharingDeviceAssets.xml",
+  "assetUrl": "https://updates.cdn-apple.com/MobileAssets2026/mobileassets/142-24190/89A5DADC-78F7-442A-9D73-FD4CE6FF9934/com_apple_MobileAsset_SharingDeviceAssets/cf22badee222f7a0fec32b091bce6305bc2acb92.zip",
+  "officialAssetProductType": "AirPods1,2-v2",
+  "officialAssetVariant": "White",
+  "build": "10M14045",
+  "zipBytes": 5537859,
+  "zipSHA1": "D14EAA60313F18F7BDC01237E56B50249BB37CF5",
+  "catalogSHA1Verified": true,
+  "mappingEvidence": {
+    "model": "AirPods (2nd generation)",
+    "publisher": "AppleDB independent device database, not Apple",
+    "url": "https://appledb.dev/device-selection/AirPods.html",
+    "identifiers": [
+      "AirPods1,2",
+      "AirPods2,1",
+      "Device1,8207"
+    ],
+    "limitations": "Official MobileAsset catalog uses animation asset identifier AirPods1,2-v2; it does not itself contain firmware identifier AirPods2,1 or Bluetooth product ID 8207."
+  },
+  "playbackNotes": [
+    "MOV container, HEVC hvc1; ffmpeg decoder works but standard decode produces black background, not transparency.",
+    "HEVC stream includes extra representation formats consistent with Apple auxiliary alpha; transparent compositing not yet verified.",
+    "Official Adjustments.plist provides dark bias=0.4 matrix=1.05 and light bias=0.5 matrix=1.16.",
+    "No source or application modifications made. Original Apple assets are preserved without conversion."
+  ],
+  "videos": [
+    {
+      "Name": "ProxCard_connect-engage.mov",
+      "SHA256": "95B4132BFD07A1FE8E60187653E184BCF0FBF8C5E5B27D700EEDD1BD23ADC0DF",
+      "Probe": {
+        "programs": [],
+        "stream_groups": [],
+        "streams": [
+          {
+            "codec_name": "hevc",
+            "codec_tag_string": "hvc1",
+            "width": 1050,
+            "height": 1086,
+            "pix_fmt": "yuv420p",
+            "r_frame_rate": "60/1",
+            "nb_frames": "150"
+          }
+        ],
+        "format": {
+          "duration": "2.500000",
+          "size": "625708"
+        }
+      }
+    },
+    {
+      "Name": "ProxCard_connect-loop.mov",
+      "SHA256": "C965FB97842C8DDFFFA6E39E2F6F760527987832BED2CAE54695AD5863C71C31",
+      "Probe": {
+        "programs": [],
+        "stream_groups": [],
+        "streams": [
+          {
+            "codec_name": "hevc",
+            "codec_tag_string": "hvc1",
+            "width": 1050,
+            "height": 1086,
+            "pix_fmt": "yuv420p",
+            "r_frame_rate": "60/1",
+            "nb_frames": "360"
+          }
+        ],
+        "format": {
+          "duration": "6.000000",
+          "size": "1466942"
+        }
+      }
+    },
+    {
+      "Name": "ProxCard_loop-charged.mov",
+      "SHA256": "54EF9FC40176F5933562ED573CD27899060B72B45983669FD07920BFF1F7C062",
+      "Probe": {
+        "programs": [],
+        "stream_groups": [],
+        "streams": [
+          {
+            "codec_name": "hevc",
+            "codec_tag_string": "hvc1",
+            "width": 1050,
+            "height": 1086,
+            "pix_fmt": "yuv420p",
+            "r_frame_rate": "60/1",
+            "nb_frames": "360"
+          }
+        ],
+        "format": {
+          "duration": "6.000000",
+          "size": "1278205"
+        }
+      }
+    },
+    {
+      "Name": "ProxCard_loop-charging.mov",
+      "SHA256": "47D8D3933E014C7B746531855766AE9EAAFD1F8299E1BBA924FD9C2AE6CFE4D9",
+      "Probe": {
+        "programs": [],
+        "stream_groups": [],
+        "streams": [
+          {
+            "codec_name": "hevc",
+            "codec_tag_string": "hvc1",
+            "width": 1050,
+            "height": 1086,
+            "pix_fmt": "yuv420p",
+            "r_frame_rate": "60/1",
+            "nb_frames": "360"
+          }
+        ],
+        "format": {
+          "duration": "6.000000",
+          "size": "1278645"
+        }
+      }
+    },
+    {
+      "Name": "ProxCard_repair-loop.mov",
+      "SHA256": "2C36F617BD3BC4672F8E7F775E12C5EC981D5374BCB446188C77DCA6FE539960",
+      "Probe": {
+        "programs": [],
+        "stream_groups": [],
+        "streams": [
+          {
+            "codec_name": "hevc",
+            "codec_tag_string": "hvc1",
+            "width": 1050,
+            "height": 1086,
+            "pix_fmt": "yuv420p",
+            "r_frame_rate": "60/1",
+            "nb_frames": "176"
+          }
+        ],
+        "format": {
+          "duration": "2.917000",
+          "size": "161121"
+        }
+      }
+    }
+  ],
+  "localPlaybackDerivatives": {
+    "intro.mp4": {
+      "original": "ProxCard_connect-engage.mov",
+      "sha256": "4b35697cb2981814957b2db70464c0036e99daff278ed07b75ed2f61ee6c9c0d"
+    },
+    "loop.mp4": {
+      "original": "ProxCard_connect-loop.mov",
+      "sha256": "493bf78fc4502a868586379ba0cdfbd4f39bfbaeb84591fb077cd8d00ee20783"
+    },
+    "poster.png": {
+      "original": "ProxCard_case-open-charged@3x.png",
+      "sha256": "749e04467f176275ad13cf81a778c7a80444429dacdb62473b846a3efc68b3e2"
+    }
+  },
+  "localPlaybackConversion": "Original Apple HEVC product motion; H.264 silent playback copy, crop 1050x700 at 0,200, scale 700x466; black matte retained because auxiliary alpha unsupported by Windows playback."
+}
