@@ -21,6 +21,8 @@ public sealed class BluetoothMonitor : IDisposable
     private ProximityKeyProfile? _proximityKeys;
     private long _keyGeneration;
     private long _identityMatches, _preciseReadings, _precisionRejected;
+    public bool IsRunning { get { lock (_gate) return !_disposed && _watcher?.Status == BluetoothLEAdvertisementWatcherStatus.Started; } }
+    public bool HasKeysFor(ulong address) { lock (_gate) return !_disposed && _proximityKeys?.DeviceAddress == address; }
 
     public ProximityDecodeStatistics GetProximityStatistics()
     {

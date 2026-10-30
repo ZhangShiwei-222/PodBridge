@@ -51,7 +51,7 @@ public sealed class UserSettings
 
 public sealed class SettingsStore
 {
-    public static string DataDirectory => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PodBridge");
+    public static string DataDirectory => Services.UserDataLocation.DirectoryPath;
     private readonly bool _qa;
     public string? LoadWarning { get; private set; }
     public SettingsStore(bool qa = false) => _qa = qa;

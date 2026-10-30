@@ -30,6 +30,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private readonly bool _qa;
     private readonly bool _exitAfterQa;
     private readonly bool _developerMode;
+    private readonly bool _startInTray;
     public Visibility DeveloperVisibility => _developerMode ? Visibility.Visible : Visibility.Collapsed;
     public string SidebarStatus => _developerMode ? ScanStatus : _qa ? "演示模式" : _connecting ? "正在连接耳机…" : SelectedDevice?.IsConnected == true ? "耳机已连接" : "后台运行 · 等待耳机";
     private readonly SettingsStore _store;
@@ -40,6 +41,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private readonly AutomationPolicy _automation = new();
     private readonly DispatcherTimer _timer;
     private readonly DispatcherTimer _reconnectTimer;
+    private readonly DispatcherTimer _recoveryTimer;
+    private readonly RecoverySupervisor _recovery = new();
+    private bool _selectingInventory;
+    private bool? _inventoryReportedReady;
+    private bool _identifiedSinceScan;
     private bool _refreshingDevices, _inventoryBusy, _refreshingAudio;
     private readonly CancellationTokenSource _lifetime = new();
     private DesktopShell? _shell;
@@ -65,23 +71,27 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private CandidateView? _selectedCandidate;
     private AudioOutput? _selectedAudioOutput;
 
-    public MainWindow(bool qa = false, bool exitAfterQa = false, bool developerMode = false)
+    public MainWindow(bool qa = false, bool exitAfterQa = false, bool developerMode = false, bool startInTray = false)
     {
         _qa = qa;
         _exitAfterQa = exitAfterQa;
         _developerMode = developerMode;
+        _startInTray = startInTray;
         _store = new SettingsStore(qa);
         _settings = _store.Load(); _hotkeyText = _settings.HotkeyText;
         InitializeComponent(); DataContext = this; InitializeHotkeys(); ApplyTheme();
         Microsoft.Win32.SystemEvents.UserPreferenceChanged += SystemPreferenceChanged;
         _bluetooth.ReadingReceived += OnReading;
-        _bluetooth.StatusChanged += status => Ui(() => { ScanStatus = status; });
+        _bluetooth.StatusChanged += status => Ui(() => { ScanStatus = status; if (!_qa) LogExperience("ble-status " + status); });
         _aap.StatusChanged += status => Ui(() => { PreciseStatus = status; RefreshLabels(); RefreshPreciseLabels(); });
         _aap.BatteryReceived += snapshot => Ui(() => ApplyPreciseReading(snapshot));
         _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         _timer.Tick += TimerTick;
         _reconnectTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         _reconnectTimer.Tick += FastReconnectTick;
+        _recoveryTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+        _recoveryTimer.Tick += RecoveryTick;
+        Microsoft.Win32.SystemEvents.PowerModeChanged += PowerModeChanged;
         _casePopupTimer.Tick += CasePopupTick;
         Loaded += LoadedWindow;
         IsVisibleChanged += (_, _) => { if (_ready && IsVisible) RefreshLabels(); };
@@ -100,18 +110,28 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         {
             LoadQa(); await CaptureQaAsync(); if (_exitAfterQa) ExitApp(); return;
         }
-        _shell = new DesktopShell(this, ShowWindow, () => ShowBatteryPopup(false), ExitApp, () => _ = RunManualMediaAsync("toggle"));
-        _shell.ApplyHotkey(HotkeyText, out string result); ActivityText = result;
-        foreach (var action in new[] { "previous", "next" })
-            _shell.SetActionHandler(action, () => _ = RunManualMediaAsync(action));
-        foreach (var action in new[] { "mute", "volume-up", "volume-down" })
-            _shell.SetActionHandler(action, () => _ = AdjustHeadphoneVolumeAsync(action));
-        InitializeFeatures();
-        ApplyAllHotkeys(); ApplyTray();
+        // Start recovery BEFORE any WinRT query: cold-boot failures must not prevent future retries.
+        _scanning = true; _scanStarted = DateTimeOffset.Now;
+        _timer.Start(); _reconnectTimer.Start(); _recoveryTimer.Start();
+        if (StartMinimized || _startInTray) Hide();
+        LogExperience("runtime-start " + VersionText);
+        var initialRecovery = RunRecoveryAsync();
+        try
+        {
+            _shell = new DesktopShell(this, ShowWindow, () => ShowBatteryPopup(false), ExitApp, () => _ = RunManualMediaAsync("toggle"));
+            _shell.ApplyHotkey(HotkeyText, out string result); ActivityText = result;
+            foreach (var action in new[] { "previous", "next" })
+                _shell.SetActionHandler(action, () => _ = RunManualMediaAsync(action));
+            foreach (var action in new[] { "mute", "volume-up", "volume-down" })
+                _shell.SetActionHandler(action, () => _ = AdjustHeadphoneVolumeAsync(action));
+            ApplyAllHotkeys(); ApplyTray();
+        }
+        catch (Exception error) { LogExperience("desktop-init-error " + error.GetType().Name); }
+        try { await InitializeFeaturesAsync(); }
+        catch (Exception error) { LogExperience("optional-features-init-error " + error.GetType().Name); }
         if (_store.LoadWarning is not null) BannerText = _store.LoadWarning;
-        await RefreshDevicesAsync(); await RefreshAudioAsync();
-        await StartScanAsync(); _timer.Start(); _reconnectTimer.Start();
-        if (StartMinimized) Hide();
+        await initialRecovery;
+        if (!_exit) await RefreshAudioAsync();
     }
     public ObservableCollection<PairedDevice> Devices { get; } = new();
     public ObservableCollection<CandidateView> Candidates { get; } = new();
@@ -129,7 +149,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             if (different) { HandsFreeStatus = "点击查询，查看所选耳机的 Windows 免提服务状态。"; Changed(nameof(CanManageBluetoothProfiles)); }
             if (different && value is not null) RestoreDevicePreferences(value);
             if (different) LoadAapHistory();
-            if (different) { _connectionCancellation?.Cancel(); _manualDisconnect = false; _reconnectPower.Reset(); _ownedMediaSession = null; _ownedMediaDevice = null; _ = _keepAlive.StopAsync(); ClearBinding(); _popupPolicy.Reset(); _previousConnected = value?.IsConnected; _settings.SelectedDeviceId = value?.Id; SaveSettings(); }
+            if (different) { _connectionCancellation?.Cancel(); _manualDisconnect = false; _reconnectPower.Reset(); _ownedMediaSession = null; _ownedMediaDevice = null; _ = _keepAlive.StopAsync(); ClearBinding(); _popupPolicy.Reset(); _previousConnected = value?.IsConnected; if (value is not null || !_selectingInventory) _settings.SelectedDeviceId = value?.Id; SaveSettings(); }
             if (different)
             {
                 _aap.Stop(); _preciseComponents.Clear(); _preciseContainer = null; _leftComponent = null;
@@ -297,7 +317,14 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         // clears the user's automation binding through the normal setter.
         if (SelectedDevice is not null
             && reading.BoundDeviceAddress == SelectedDevice.BluetoothAddress)
+        {
             SelectedCandidate = candidate;
+            if (!_identifiedSinceScan)
+            {
+                _identifiedSinceScan = true;
+                LogExperience("ble-target-identified " + reading.ModelName);
+            }
+        }
         if (candidate != SelectedCandidate) return;
         if (Identified(reading) && reading.CaseBattery is not null) { _caseBattery = reading.CaseBattery; _caseAt = reading.ReceivedAt; }
         if (Bound && SelectedDevice is not null && _popupPolicy.Observe(SelectedDevice.BluetoothAddress, reading.CaseOpen, reading.ReceivedAt, DateTimeOffset.Now) && ShowPopup)
@@ -317,32 +344,88 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             _lowBatteryShown = true; _shell?.Notify("耳机电量较低", $"{DeviceName} 的耳机电量低于或等于 {LowBatteryThreshold}%。");
         }
     });
-    private async Task StartScanAsync()
+    private async Task StartScanAsync(CancellationToken cancellationToken = default)
     {
+        EnsureSelectedKeys();
+        _identifiedSinceScan = false;
         _scanStarted = DateTimeOffset.Now; _scanning = true;
-        await _bluetooth.StartAsync(_lifetime.Token);
+        using var bounded = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token, cancellationToken);
+        bounded.CancelAfter(TimeSpan.FromSeconds(6));
+        await _bluetooth.StartAsync(bounded.Token).WaitAsync(bounded.Token);
     }
-    private async Task RefreshDevicesAsync()
+    private async void RecoveryTick(object? sender, EventArgs args) => await RunRecoveryAsync();
+    private Task RunRecoveryAsync()
+    {
+        if (_qa || _exit || !_scanning || _aapConfigurationBusy || _profileBusy) return Task.CompletedTask;
+        return _recovery.RunOnceAsync(async token =>
+        {
+            EnsureSelectedKeys();
+            if (!_bluetooth.IsRunning)
+            {
+                LogExperience("ble-monitor-recover");
+                _bluetooth.Stop();
+                await StartScanAsync(token);
+            }
+        }, async token =>
+        {
+            var interval = SelectedDevice is null ? TimeSpan.FromSeconds(3) : TimeSpan.FromSeconds(15);
+            if (DateTimeOffset.Now - _lastInventoryRefresh >= interval) await RefreshDevicesAsync(token);
+        }, TimeSpan.FromSeconds(12), _lifetime.Token, LogExperience);
+    }
+    private void PowerModeChanged(object sender, Microsoft.Win32.PowerModeChangedEventArgs args)
+    {
+        if (args.Mode != Microsoft.Win32.PowerModes.Resume) return;
+        Ui(() =>
+        {
+            if (_qa || _exit || !_scanning || _aapConfigurationBusy || _profileBusy) return;
+            LogExperience("runtime-resume");
+            _bluetooth.Stop(); _popupPolicy.Reset(); _reconnectPower.Reset();
+            _autoOutputApplied = false; _lastAutoConnect = default; _lastInventoryRefresh = default;
+            _ = RunRecoveryAsync();
+        });
+    }
+    private void EnsureSelectedKeys()
+    {
+        if (_qa || _exit || SelectedDevice is not { } selected || _bluetooth.HasKeysFor(selected.BluetoothAddress)) return;
+        var vault = new ProximityKeyStore();
+        if (vault.TryLoad(selected.BluetoothAddress, out var profile, out string reason) && profile is not null)
+        {
+            using (profile) _bluetooth.SetProximityKeys(profile);
+            PreciseStatus = "已加载所选耳机的广播密钥，正在监听电量与盒盖状态。";
+            LogExperience("ble-identity-keys-restored");
+        }
+        else LogExperience("ble-identity-keys-unavailable " + reason);
+    }
+    private async Task RefreshDevicesAsync(CancellationToken cancellationToken = default)
     {
         if (_inventoryBusy) return;
         _inventoryBusy = true;
         try
         {
-            var devices = await _bluetooth.GetPairedDevicesAsync(_lifetime.Token).WaitAsync(TimeSpan.FromSeconds(12));
+            using var bounded = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token, cancellationToken);
+            bounded.CancelAfter(TimeSpan.FromSeconds(10));
+            var devices = await _bluetooth.GetPairedDevicesAsync(bounded.Token).WaitAsync(bounded.Token);
             if (_exit || _aapConfigurationBusy) return;
             string? id = SelectedDevice?.Id ?? _settings.SelectedDeviceId;
-            var nextSelected = devices.FirstOrDefault(d => d.Id == id);
-            if (nextSelected is null && SelectedDevice is not null) { ClearBinding(); _previousConnected = null; }
+            var nextSelected = PairedDeviceSelection.Resolve(devices, SelectedDevice, id);
             // ComboBox clearing must not transiently select null and cancel an
             // in-progress reconnect / discard the same device's identity keys.
             _refreshingDevices = true;
-            try { Devices.Clear(); foreach (var device in devices) Devices.Add(device); }
+            try { Devices.Clear(); foreach (var device in devices) Devices.Add(device); if (nextSelected is not null && !Devices.Any(d => d.Id == nextSelected.Id)) Devices.Add(nextSelected); }
             finally { _refreshingDevices = false; }
-            SelectedDevice = nextSelected ?? devices.FirstOrDefault(d => d.Name.Contains("AirPods", StringComparison.OrdinalIgnoreCase)) ?? devices.FirstOrDefault();
+            _selectingInventory = true;
+            try { SelectedDevice = nextSelected; } finally { _selectingInventory = false; }
+            EnsureSelectedKeys();
             _lastInventoryRefresh = DateTimeOffset.Now;
+            bool ready = SelectedDevice is { } current && devices.Any(device => device.Id == current.Id);
+            if (_inventoryReportedReady != ready)
+            {
+                _inventoryReportedReady = ready;
+                LogExperience("device-inventory ready=" + ready + " identityKeys=" + (SelectedDevice is { } peer && _bluetooth.HasKeysFor(peer.BluetoothAddress)));
+            }
             ActivityText = devices.Count == 0 ? "尚未找到已配对蓝牙设备。请在 Windows 中先完成配对。" : $"已读取 {devices.Count} 个配对设备。";
         }
-        catch (Exception ex) { if (!_exit) ActivityText = "设备读取失败，保留原清单：" + ex.Message; }
+        catch (Exception ex) { if (!_exit) { ActivityText = "设备读取失败，保留原清单：" + ex.Message; LogExperience("device-refresh-error " + ex); } }
         finally { _inventoryBusy = false; }
     }
     private async Task RefreshAudioAsync()
@@ -369,7 +452,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             if (_casePopup && !Fresh) DismissCasePopup("broadcast-expired");
             RefreshPreciseLabels();
             foreach (var candidate in Candidates.Where(c => c != SelectedCandidate && DateTimeOffset.Now - c.Reading.ReceivedAt > TimeSpan.FromSeconds(20)).ToArray()) Candidates.Remove(candidate);
-            if (DateTimeOffset.Now - _lastInventoryRefresh > TimeSpan.FromSeconds(15)) await RefreshDevicesAsync();
             // Paired-device inventory may lag the audio connection. Read the exact
             // container's endpoints before handling playback transitions.
             if ((AutoEarDetection || AutoPauseOnDisconnect || AutoPlayOnConnect || UseConnectionVolume || KeepAudioActive) && SelectedDevice?.ContainerId is { } targetContainer)
@@ -634,7 +716,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     {
         if (_cleaned) return; _cleaned = true; _exit = true;
         _casePopupTimer.Stop(); _casePopupTimer.Tick -= CasePopupTick;
-        _timer.Stop(); _reconnectTimer.Stop(); _lifetime.Cancel(); _profiles.Dispose(); _keepAlive.Dispose(); _streaming.Dispose(); _soundWindow?.Close(); _bluetooth.Dispose(); _aap.Dispose(); _shell?.Dispose(); _windows.Dispose(); _lifetime.Dispose();
+        _timer.Stop(); _reconnectTimer.Stop(); _recoveryTimer.Stop(); _lifetime.Cancel(); _profiles.Dispose(); _keepAlive.Dispose(); _streaming.Dispose(); _soundWindow?.Close(); _bluetooth.Dispose(); _aap.Dispose(); _shell?.Dispose(); _windows.Dispose(); _lifetime.Dispose();
+        Microsoft.Win32.SystemEvents.PowerModeChanged -= PowerModeChanged;
         Microsoft.Win32.SystemEvents.UserPreferenceChanged -= SystemPreferenceChanged;
         _batteryPopup?.Close();
         System.Windows.Application.Current.Shutdown();

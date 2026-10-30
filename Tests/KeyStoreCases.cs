@@ -65,9 +65,11 @@ public static class KeyStoreCases
         using (var monitor = new BluetoothMonitor())
         {
             monitor.SetProximityKeys(valid);
+            check(monitor.HasKeysFor(deviceAddress) && !monitor.HasKeysFor(deviceAddress ^ 1), "Recovery requires keys for the exact saved target");
             check(monitor.GetProximityStatistics() is { KeysLoaded: true, PreciseReadings: 0, IdentityMatchedAdvertisements: 0 },
                 "Installing in-memory keys does not scan or invent precision observations");
             monitor.SetProximityKeys(null);
+            check(!monitor.HasKeysFor(deviceAddress) && !monitor.IsRunning, "Cleared keys and inactive scanner are detectable independently");
             check(!monitor.GetProximityStatistics().KeysLoaded, "Clearing the monitor drops its private key copy");
         }
 

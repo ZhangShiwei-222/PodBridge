@@ -1,6 +1,10 @@
 bin/
 obj/
 dist/
+qa/boot-*/
+*.dmp
+*.pml
+*.nettrace
 Tests/bin/
 Tests/obj/
 key-tools/.venv/
@@ -8,13 +12,3 @@ key-tools/private/
 **/__pycache__/
 *.pfx
 *.key
-
-driver-build/packages/
-driver-build/hardware-test/
-driver-build/test-signed/
-driver-build/signed/
-driver-research/
-key-tools/winusb-package/*.cer
-key-tools/winusb-package/*.cat
-*.user
-*.log

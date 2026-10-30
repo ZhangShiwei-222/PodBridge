@@ -64,7 +64,7 @@ public sealed class ProximityKeyStore
         { "version", "deviceAddress", "adapterAddress", "identityKey", "encryptionKey", "source", "receivedAt" };
     public string StorePath { get; }
     public ProximityKeyStore(string? storePath = null) => StorePath = Path.GetFullPath(storePath
-        ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PodBridge", "proximity-keys.bin"));
+        ?? Path.Combine(SettingsStore.DataDirectory, "proximity-keys.bin"));
 
     public static bool TryParse(ReadOnlySpan<byte> json, ulong? expectedDeviceAddress,
         out ProximityKeyProfile? profile, out string error)
@@ -163,7 +163,7 @@ public sealed class ProximityKeyStore
         }
     }
 
-    public bool TryLoad(ulong expectedDeviceAddress, out ProximityKeyProfile? profile, out string error)
+    public bool TryLoad(ulong? expectedDeviceAddress, out ProximityKeyProfile? profile, out string error)
     {
         profile = null; error = "没有可用的本用户密钥。";
         byte[]? encrypted = null, plain = null;

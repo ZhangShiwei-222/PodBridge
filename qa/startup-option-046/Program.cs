@@ -21,6 +21,24 @@ internal static class Program
         var checks = new Dictionary<string, bool>();
         var app = new System.Windows.Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         var window = new MainWindow(); // Do not Show: no Loaded handlers or Bluetooth operations.
+        if (args.Contains("--diagnose-init"))
+        {
+            try
+            {
+                var probe = JsonDocument.Parse(File.ReadAllText(args[0]));
+                var peer = probe.RootElement.GetProperty("pairedDevices")[0];
+                var device = JsonSerializer.Deserialize<PairedDevice>(peer.GetRawText())!;
+                window.SelectedDevice = device;
+                var monitor = (PodBridge.Services.BluetoothMonitor)typeof(MainWindow).GetField("_bluetooth", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(window)!;
+                monitor.SetProximityKeys(null);
+                typeof(MainWindow).GetMethod("EnsureSelectedKeys", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.Invoke(window, null);
+                bool recovered = monitor.HasKeysFor(device.BluetoothAddress);
+                Console.WriteLine(JsonSerializer.Serialize(new { success = recovered, monitor.IsRunning, keysRecovered = recovered, window.PreciseStatus }));
+                if (!recovered) return 1;
+            }
+            catch (Exception error) { Console.WriteLine(error.ToString()); }
+            app.Shutdown(); return 0;
+        }
         try
         {
             var switches = Descendants(window).OfType<CheckBox>().ToArray();
@@ -34,7 +52,7 @@ internal static class Program
             preferences.IsChecked = true; Flush();
             checks["preferences-toggle-updates-quick"] = quick.IsChecked == true && PodBridge.Services.StartupRegistration.IsEnabled();
             quick.IsChecked = false; Flush(); quick.IsChecked = true; Flush();
-            checks["quick-toggle-registers-current-executable"] = (string?)runKey.GetValue("PodBridge") == "\"" + Environment.ProcessPath + "\"";
+            checks["quick-toggle-registers-current-executable"] = (string?)runKey.GetValue("PodBridge") == "\"" + Environment.ProcessPath + "\" --startup";
 
             var root = (FrameworkElement)window.Content;
             root.Width = 1000; root.Height = 740;

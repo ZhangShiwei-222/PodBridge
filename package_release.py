@@ -2,6 +2,7 @@
 from pathlib import Path
 from zipfile import ZipFile, ZIP_DEFLATED
 import argparse
+from datetime import datetime
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--source-only', action='store_true')
@@ -9,7 +10,7 @@ args = parser.parse_args()
 
 ROOT = Path(__file__).resolve().parent
 DIST = ROOT / 'dist'
-STAMP = '20261027'
+STAMP = datetime.now().strftime('%Y%m%d')
 source = set()
 for pattern in ('*.cs', '*.xaml', '*.csproj', '*.md', 'LICENSE', '.gitignore', 'package_release.py'):
     source.update(ROOT.glob(pattern))
@@ -31,6 +32,8 @@ source.update(ROOT / name for name in ('qa/popup-lifecycle/Check.csproj', 'qa/po
 source.add(ROOT / 'qa/ACCEPTANCE-045.md')
 source.add(ROOT / 'qa/SINGLE-FILE-045.md')
 source.update(ROOT / name for name in ('qa/STARTUP-046.md', 'qa/startup-option-046/Check.csproj', 'qa/startup-option-046/Program.cs'))
+source.update(ROOT / name for name in ('qa/POPUP-RECOVERY-047.md', 'qa/STARTUP-048.md', 'qa/recovery-048/Check.csproj', 'qa/recovery-048/Program.cs'))
+source.add(ROOT / 'qa/BOOT-DATA-049.md')
 source.update((ROOT / 'Properties' / 'PublishProfiles').glob('*.pubxml'))
 source.update(ROOT / name for name in ('qa/PARITY-MATRIX.md', 'qa/ACCEPTANCE-030.md', 'qa/EAR-DETECTION-031.md', 'qa/ACCEPTANCE-040.md', 'qa/ACCEPTANCE-042.md', 'qa/ACCEPTANCE-043.md', 'qa/Test-AapPreflight.ps1', 'qa/AAP-CONFIGURATION-20261027.md'))
 

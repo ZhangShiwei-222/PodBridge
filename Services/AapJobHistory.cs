@@ -90,6 +90,7 @@ public static class AapJobHistory
         {
             if (!File.Exists(path) || new FileInfo(path).Length > 32768) return null;
             var saved = JsonSerializer.Deserialize<AapSavedConfiguration>(File.ReadAllText(path));
+            if (saved is not null) saved = saved with { ResultPath = UserDataLocation.ResolveHistoricalFile(saved.ResultPath) };
             return saved?.DeviceAddress == target ? saved : null;
         }
         catch (Exception) { return null; }

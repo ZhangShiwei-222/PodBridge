@@ -41,6 +41,7 @@ public static class MicrophoneUserVerification
         {
             if (!File.Exists(CurrentPath) || new FileInfo(CurrentPath).Length > 32768) return null;
             var check = JsonSerializer.Deserialize<MicrophonePhysicalCheck>(File.ReadAllText(CurrentPath));
+            if (check is not null) check = check with { ResultPath = UserDataLocation.ResolveHistoricalFile(check.ResultPath) };
             return check?.DeviceAddress == target && check.Source == "explicit-user-iphone-settings" && job?.ResultPath == check.ResultPath
                 && Matches(job, check.Mode) && new FileInfo(job.ResultPath).Length <= 262144
                 && Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(job.ResultPath))) == check.ResultSha256 ? check : null;

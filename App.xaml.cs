@@ -16,6 +16,25 @@ public partial class App : System.Windows.Application
         DispatcherUnhandledException += HandleUiError;
         try
         {
+            if (e.Args.Contains("--data-status"))
+            {
+                var settings = new SettingsStore().Load();
+                ulong? expected = settings.SelectedDeviceId is { Length: >= 17 } id
+                    && Services.ProximityKeyStore.TryParseAddress(id[^17..], out ulong target) ? target : null;
+                var vault = new Services.ProximityKeyStore();
+                bool readable = vault.TryLoad(expected, out var profile, out _);
+                profile?.Dispose();
+                string config = Path.Combine(SettingsStore.DataDirectory, "settings.json");
+                await WriteCliResultAsync(RequiredArgument(e.Args, "--out"), new
+                {
+                    version = typeof(App).Assembly.GetName().Version!.ToString(3),
+                    dataDirectory = SettingsStore.DataDirectory,
+                    vaultReadable = readable, selectedTargetPresent = expected.HasValue,
+                    settingsSha256 = File.Exists(config) ? Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(await File.ReadAllBytesAsync(config))) : null,
+                    hardwareActions = false
+                });
+                Shutdown(); return;
+            }
             if (e.Args.Contains("--verify-package"))
             {
                 string output = Path.GetFullPath(RequiredArgument(e.Args, "--out"));
@@ -121,6 +140,7 @@ public partial class App : System.Windows.Application
                 _instance = new Mutex(true, "Local\\PodBridge.UI.v1", out _ownsInstance);
                 if (!_ownsInstance)
                 {
+                    if (e.Args.Contains("--startup")) { Shutdown(); return; }
                     try { using var signal = EventWaitHandle.OpenExisting("Local\\PodBridge.Show.v1"); signal.Set(); }
                     catch (WaitHandleCannotBeOpenedException) { MessageBox.Show("PodBridge 已在运行。请双击通知区域中的耳机图标。", "PodBridge", MessageBoxButton.OK, MessageBoxImage.Information); }
                     Shutdown(); return;
@@ -129,13 +149,15 @@ public partial class App : System.Windows.Application
                 _showWait = ThreadPool.RegisterWaitForSingleObject(_showRequest, (_, _) => Dispatcher.BeginInvoke(new Action(() =>
                 { if (MainWindow is { } open) { open.Show(); open.WindowState = WindowState.Normal; open.Activate(); } })), null, Timeout.Infinite, false);
             }
-            var window = new MainWindow(qa, qa && e.Args.Contains("--qa-exit"), e.Args.Contains("--developer"));
+            try { if (!qa && Services.StartupRegistration.IsEnabled()) Services.StartupRegistration.SetEnabled(true); }
+            catch (Exception error) { System.Diagnostics.Trace.WriteLine("Startup entry migration: " + error.GetType().Name); }
+            var window = new MainWindow(qa, qa && e.Args.Contains("--qa-exit"), e.Args.Contains("--developer"), e.Args.Contains("--startup"));
             MainWindow = window;
             window.Show();
         }
         catch (Exception ex)
         {
-            if (e.Args.Contains("--verify-package") || e.Args.Contains("--record-aap-mic-check") || e.Args.Contains("--record-aap-tap-check") || e.Args.Contains("--query-radio") || e.Args.Contains("--query-handsfree") || e.Args.Contains("--review-aap-result") || e.Args.Contains("--prepare-aap-audio") || e.Args.Contains("--configure-experience") || e.Args.Contains("--import-keys") || e.Args.Contains("--probe") || e.Args.Contains("--keys"))
+            if (e.Args.Contains("--data-status") || e.Args.Contains("--verify-package") || e.Args.Contains("--record-aap-mic-check") || e.Args.Contains("--record-aap-tap-check") || e.Args.Contains("--query-radio") || e.Args.Contains("--query-handsfree") || e.Args.Contains("--review-aap-result") || e.Args.Contains("--prepare-aap-audio") || e.Args.Contains("--configure-experience") || e.Args.Contains("--import-keys") || e.Args.Contains("--probe") || e.Args.Contains("--keys"))
             {
                 try
                 {

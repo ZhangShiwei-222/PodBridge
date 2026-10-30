@@ -9,7 +9,7 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <AssemblyName>PodBridge</AssemblyName>
     <RootNamespace>PodBridge</RootNamespace>
-    <Version>0.4.6</Version>
+    <Version>0.4.9</Version>
     <ApplicationIcon>Assets\PodBridge.ico</ApplicationIcon>
     <Platforms>x64</Platforms>
     <PlatformTarget>x64</PlatformTarget>

@@ -31,6 +31,8 @@ ShellCases.Run(Check);
 TrayRendererCases.Run(Check);
 AutoReconnectCases.Run(Check);
 CasePopupLifecycleCases.Run(Check);
+StartupRecoveryCases.Run(Check);
+UserDataLocationCases.Run(Check);
 var reconnectPower = new PodBridge.Protocol.ReconnectPowerPolicy();
 var powerReading = identityFirst with { LeftInCase = true, RightInCase = true, CaseOpen = false };
 Check(!reconnectPower.Observe(powerReading) && !reconnectPower.CanTry(TimeSpan.FromHours(1), false), "Known closed case suppresses reconnect after advertisements become silent");

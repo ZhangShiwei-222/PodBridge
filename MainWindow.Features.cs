@@ -114,13 +114,20 @@ public partial class MainWindow
         _earVolume.Enabled = AutoEarDetection && EarDetectionMode is "Volume" or "Both";
         _earVolume.LoweredVolume = LoweredVolume / 100d;
     }
-    private void InitializeFeatures()
+    private async Task InitializeFeaturesAsync()
     {
         if (TransientAapRunner.BlockReason() is { } blocked) AapConfigurationStatus = blocked;
         else if (!_qa && TransientAapRunner.FindToolkit() is null) AapConfigurationStatus = "此目录没有完整的本机 AAP 工具或受保护配对记录，硬件配置不可用；日常电量和摘戴不受影响。";
         ResetEarPolicies();
-        foreach (var voice in _windows.GetInstalledVoices()) Voices.Add(voice);
-        if (!Voices.Any(v => v.Id == _settings.SpeechVoiceId)) _settings.SpeechVoiceId = null;
+        try
+        {
+            var voices = await Task.Run(_windows.GetInstalledVoices).WaitAsync(TimeSpan.FromSeconds(3), _lifetime.Token);
+            if (_exit) return;
+            foreach (var voice in voices) Voices.Add(voice);
+            if (!Voices.Any(v => v.Id == _settings.SpeechVoiceId)) _settings.SpeechVoiceId = null;
+        }
+        catch (Exception error) { LogExperience("voices-init-unavailable " + error.GetType().Name); }
+        if (_exit) return;
         Changed(nameof(SpeechVoiceId));
         ApplySpeechOptions();
         foreach (string id in _settings.DisabledNotificationApps) _windows.SetNotificationAppEnabled(id, false);

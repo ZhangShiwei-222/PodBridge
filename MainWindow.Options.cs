@@ -168,10 +168,10 @@ public partial class MainWindow
                 {
                     cancellation.Token.ThrowIfCancellationRequested();
                     if (_exit || SelectedDevice?.Id != selected.Id) return "所选耳机已改变，未切换输出。";
-                    string result = await _windows.SetDefaultOutputAsync(active.Id);
+                    string result = await _windows.SetDefaultOutputAsync(active.Id).WaitAsync(TimeSpan.FromSeconds(5), cancellation.Token);
                     if (!wasActive && UseConnectionVolume && !_exit && SelectedDevice?.Id == selected.Id)
                     {
-                        try { await AudioEndpointControl.SetVolumeAsync(active.Id, ConnectionVolume); }
+                        try { await AudioEndpointControl.SetVolumeAsync(active.Id, ConnectionVolume).WaitAsync(TimeSpan.FromSeconds(3), cancellation.Token); }
                         catch (Exception ex) { result += " 默认音量未应用：" + ex.Message; }
                     }
                     LogExperience("audio-connected-active-endpoint elapsedMs=" + elapsed.ElapsedMilliseconds);

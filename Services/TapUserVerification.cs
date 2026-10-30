@@ -42,6 +42,7 @@ public static class TapUserVerification
         {
             if (!File.Exists(CurrentPath) || new FileInfo(CurrentPath).Length > 32768) return null;
             var check = JsonSerializer.Deserialize<TapPhysicalCheck>(File.ReadAllText(CurrentPath));
+            if (check is not null) check = check with { ResultPath = UserDataLocation.ResolveHistoricalFile(check.ResultPath) };
             return check?.DeviceAddress == target && check.Source == "explicit-user-physical-test" && job?.ResultPath == check.ResultPath
                 && Matches(job, check.LeftAction, check.RightAction, check.FirstTapIsRight)
                 && new FileInfo(job.ResultPath).Length <= 262144
