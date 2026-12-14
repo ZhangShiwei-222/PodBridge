@@ -92,6 +92,8 @@ public partial class MainWindow
     private readonly AudioKeepAlive _keepAlive = new();
     private readonly AudioStreamingService _streaming = new();
     private SoundOutputWindow? _soundWindow;
+    private QuickPanelWindow? _quickWindow;
+    private long _quickDismissedAt = -1000;
     private bool _manualDisconnect;
     private bool _disconnectSawClosed;
     private string? _ownedMediaSession;
@@ -227,11 +229,19 @@ public partial class MainWindow
     }
     private void ShowQuickPanel()
     {
-        if (_qa || _exit) return;
-        if (_soundWindow?.IsVisible == true) { _soundWindow.Close(); return; }
-        _soundWindow = new SoundOutputWindow(_windows, IsDarkTheme(), this);
-        _soundWindow.Closed += (_, _) => _soundWindow = null;
-        _soundWindow.Show();
+        if (_exit) return;
+        if (_quickWindow?.IsVisible == true) { _quickWindow.Close(); return; }
+        // Explorer can deactivate the flyout on mouse-down before NotifyIcon delivers mouse-up.
+        if (Environment.TickCount64 - _quickDismissedAt < 275) return;
+        var panel = _quickWindow = new QuickPanelWindow(this, IsDarkTheme());
+        panel.Closed += (_, _) =>
+        {
+            if (panel.DismissedOutside) _quickDismissedAt = Environment.TickCount64;
+            if (ReferenceEquals(panel, _quickWindow)) _quickWindow = null;
+        };
+        if (_qa) { panel.ShowActivated = false; panel.Opacity = 0; }
+        panel.Show();
+        if (!_qa) panel.Activate();
     }
     internal async Task<string> QuickConnectionAsync(bool disconnect)
     {
@@ -243,6 +253,7 @@ public partial class MainWindow
     private void ShowSoundOutputs()
     {
         if (_qa) return;
+        _quickWindow?.Close();
         if (_soundWindow?.IsVisible == true) { _soundWindow.Activate(); return; }
         _soundWindow = new SoundOutputWindow(_windows, IsDarkTheme());
         _soundWindow.Closed += (_, _) => _soundWindow = null;

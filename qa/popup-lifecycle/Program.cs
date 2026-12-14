@@ -61,6 +61,75 @@ internal static class Program
                 Invoke(main,"OpenBatteryPopup",false);var popup=Current(main)!;popup.Opacity=0;
                 await Task.Delay(2600);bool closed=!popup.IsVisible;popup.Close();return closed;
             });
+            var model=new PodBridge.MainWindow(true,false);
+            QuickPanelWindow TestPanel(bool dark)
+            {
+                var panel=new QuickPanelWindow(model,dark){Opacity=0,ShowActivated=false};
+                // Deterministic test presses must not race real input on the interactive desktop.
+                panel.Loaded+=(_,_)=>((System.Windows.Threading.DispatcherTimer)typeof(QuickPanelWindow)
+                    .GetField("_outside",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!
+                    .GetValue(panel)!).Stop();
+                return panel;
+            }
+            await Case("quick-compact-without-speaker-controls",async()=>
+            {
+                var panel=TestPanel(false);
+                panel.Show(); await Task.Delay(120);
+                bool ok=panel.IsVisible && panel.ActualHeight is >185 and <270
+                    && !Children(panel).Any(c=>c is Slider or ComboBox || c is TextBlock {Text:"声音输出"})
+                    && Children(panel).OfType<Button>().Count()==3 && Children(panel).OfType<CheckBox>().Count()==1;
+                panel.Close();return ok;
+            });
+            await Case("quick-click-inside-then-outside-without-activation",async()=>
+            {
+                var panel=TestPanel(true);
+                panel.Show();await Task.Delay(80);
+                Invoke(panel,"HandlePress",110,50,100,0,464,231);
+                bool stayed=panel.IsVisible;
+                Invoke(panel,"HandlePress",99,50,100,0,464,231);
+                await Task.Delay(40);
+                if(!stayed || panel.IsVisible || !panel.DismissedOutside) throw new Exception($"inside={stayed} visible={panel.IsVisible} outside={panel.DismissedOutside}");
+                return true;
+            });
+            await Case("quick-tray-toggle",async()=>
+            {
+                var main=new PodBridge.MainWindow(true);
+                Invoke(main,"ShowQuickPanel");
+                var instance=typeof(PodBridge.MainWindow).GetField("_quickWindow",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!;
+                var first=(QuickPanelWindow)instance.GetValue(main)!;
+                if (!first.IsVisible) return false;
+                Invoke(main,"ShowQuickPanel");
+                if (first.IsVisible || instance.GetValue(main)!=null) return false;
+                Invoke(main,"ShowQuickPanel");
+                var second=(QuickPanelWindow)instance.GetValue(main)!;
+                Invoke(second,"HandlePress",400,100,0,0,364,232);
+                Invoke(main,"ShowQuickPanel");
+                if (instance.GetValue(main)!=null) return false;
+                await Task.Delay(320);
+                Invoke(main,"ShowQuickPanel");
+                var third=(QuickPanelWindow?)instance.GetValue(main);
+                bool reopened=third?.IsVisible==true;
+                third?.Close();
+                return reopened;
+            });
+            await Case("quick-escape",async()=>
+            {
+                var panel=TestPanel(false);
+                panel.Show();await Task.Delay(60);
+                var key=new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice,
+                    PresentationSource.FromVisual(panel)!,0,System.Windows.Input.Key.Escape)
+                    {RoutedEvent=System.Windows.Input.Keyboard.PreviewKeyDownEvent};
+                panel.RaiseEvent(key);
+                return key.Handled && !panel.IsVisible;
+            });
+            await Case("quick-deactivation",async()=>
+            {
+                var panel=TestPanel(true);
+                panel.Show();await Task.Delay(80);
+                typeof(Window).GetMethod("OnDeactivated",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.Invoke(panel,new object[]{EventArgs.Empty});
+                await Task.Delay(80);
+                return panel.DismissedOutside && !panel.IsVisible;
+            });
             await File.WriteAllTextAsync(Path.GetFullPath(args[0]),JsonSerializer.Serialize(new{assembly=typeof(BatteryPopupWindow).Assembly.Location,version=typeof(BatteryPopupWindow).Assembly.GetName().Version?.ToString(),results,hardwareActions=false},new JsonSerializerOptions{WriteIndented=true}));
             Console.WriteLine(JsonSerializer.Serialize(new{results,failed,hardwareActions=false}));app.Shutdown(failed==0?0:1);
         };
@@ -70,6 +139,15 @@ internal static class Program
     private static object? Invoke(object target,string name,params object[] args)=>target.GetType().GetMethod(name,System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.Invoke(target,args);
     private static BatteryPopupWindow? Current(PodBridge.MainWindow main)=>(BatteryPopupWindow?)typeof(PodBridge.MainWindow).GetField("_batteryPopup",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.GetValue(main);
     private static BatteryPopupWindow Create(double duration,Func<Task<string>> action)=>new(Snapshot(),new PopupOptions(DurationSeconds:duration,Animate:false),actionLabel:"Connect test",action:action){Opacity=0};
+    private static IEnumerable<DependencyObject> Children(DependencyObject parent)
+    {
+        for(int i=0;i<VisualTreeHelper.GetChildrenCount(parent);i++)
+        {
+            var child=VisualTreeHelper.GetChild(parent,i);
+            yield return child;
+            foreach(var nested in Children(child)) yield return nested;
+        }
+    }
     private static Button? FindButton(DependencyObject parent)
     {
         if(parent is Button b)return b;

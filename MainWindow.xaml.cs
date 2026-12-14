@@ -281,6 +281,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     public string CaseBatteryText => PreciseFresh(8) ? Percent(_preciseComponents[8].Percent, _preciseComponents[8].Status == 1)
         : DisplayFresh && CurrentReading?.CaseBattery is not null ? Percent(CurrentReading.CaseBattery, CurrentReading.CaseCharging)
         : _caseBattery is not null && _caseAt is not null ? $"{_caseBattery}% · 上次已知" : "—";
+    private bool CaseIsHistorical => !PreciseFresh(8) && !(DisplayFresh && CurrentReading?.CaseBattery is not null)
+        && _caseBattery != null && _caseAt != null;
+    public string QuickCaseLabel => CaseIsHistorical ? "充电仓 · 上次" : "充电仓";
+    public string QuickCaseLevel => CaseIsHistorical ? $"{_caseBattery}%" : CaseBatteryText;
     public string LastSeenText => CurrentReading is null ? "尚未收到广播。请打开盒盖并靠近电脑。" : $"更新于 {CurrentReading.ReceivedAt.LocalDateTime:HH:mm:ss} · {CurrentReading.ModelName} · {CurrentReading.Rssi} dBm";
     public string AttributionText => CurrentReading is { BatteryResolutionPercent: 1 } precise && precise.BoundDeviceAddress == SelectedDevice?.BluetoothAddress
         ? "所选耳机的身份密钥已匹配当前广播；整数电量来自加密广播，未作插值。"
@@ -291,8 +295,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private void RefreshLabels()
     {
         if (IsVisible || !_ready) Changed(nameof(SidebarStatus));
-        if (IsVisible || _soundWindow?.IsVisible == true || !_ready)
-            foreach (string property in new[] { nameof(DeviceName), nameof(ConnectionText), nameof(EstimateText), nameof(BatterySourceText), nameof(LeftBatteryText), nameof(RightBatteryText), nameof(CaseBatteryText), nameof(LastSeenText), nameof(AttributionText), nameof(CanManageBluetoothProfiles), nameof(CanManageBluetoothRadio), nameof(CanReadAapConfiguration), nameof(CanApplyAapMicrophone), nameof(AapHardwareControlsEnabled) }) Changed(property);
+        if (IsVisible || _quickWindow?.IsVisible == true || !_ready)
+            foreach (string property in new[] { nameof(DeviceName), nameof(ConnectionText), nameof(EstimateText), nameof(BatterySourceText), nameof(LeftBatteryText), nameof(RightBatteryText), nameof(CaseBatteryText), nameof(QuickCaseLabel), nameof(QuickCaseLevel), nameof(LastSeenText), nameof(AttributionText), nameof(CanManageBluetoothProfiles), nameof(CanManageBluetoothRadio), nameof(CanReadAapConfiguration), nameof(CanApplyAapMicrophone), nameof(AapHardwareControlsEnabled) }) Changed(property);
         _shell?.UpdateBattery(DisplayFresh ? CurrentReading?.LeftBattery : null, DisplayFresh ? CurrentReading?.RightBattery : null,
             DisplayFresh ? CurrentReading?.CaseBattery : null, DeviceName, DisplayFresh && (CurrentReading?.LeftCharging == true || CurrentReading?.RightCharging == true),
             DisplayFresh && CurrentReading?.CaseCharging == true);
@@ -808,7 +812,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         if (_exit || _qa) return;
         ++_contextGeneration; _automation.Reset(); _earVolume.Reset(); ActivityText = await _windows.SendMediaAsync(action);
     }
-    private void ShowWindow() { _soundWindow?.Close(); EnsureControlCenter(); Show(); WindowState = WindowState.Normal; Activate(); }
+    private void ShowWindow() { _quickWindow?.Close(); _soundWindow?.Close(); EnsureControlCenter(); Show(); WindowState = WindowState.Normal; Activate(); }
     private void ShowBatteryPopup(bool preview) => OpenBatteryPopup(preview);
     private void WindowClosing(object? sender, CancelEventArgs args)
     {
@@ -821,7 +825,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     {
         if (_cleaned) return; _cleaned = true; _exit = true;
         _casePopupTimer.Stop(); _casePopupTimer.Tick -= CasePopupTick;
-        _timer.Stop(); _reconnectTimer.Stop(); _recoveryTimer.Stop(); _lifetime.Cancel(); _profiles.Dispose(); _keepAlive.Dispose(); _streaming.Dispose(); _soundWindow?.Close(); _bluetooth.Dispose(); _aap.Dispose(); _shell?.Dispose(); _windows.Dispose(); _lifetime.Dispose();
+        _timer.Stop(); _reconnectTimer.Stop(); _recoveryTimer.Stop(); _lifetime.Cancel(); _profiles.Dispose(); _keepAlive.Dispose(); _streaming.Dispose(); _quickWindow?.Close(); _soundWindow?.Close(); _bluetooth.Dispose(); _aap.Dispose(); _shell?.Dispose(); _windows.Dispose(); _lifetime.Dispose();
         Microsoft.Win32.SystemEvents.SessionSwitch -= SessionChanged;
         Microsoft.Win32.SystemEvents.PowerModeChanged -= PowerModeChanged;
         Microsoft.Win32.SystemEvents.UserPreferenceChanged -= SystemPreferenceChanged;

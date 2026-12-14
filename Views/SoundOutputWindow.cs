@@ -16,7 +16,7 @@ public sealed class SoundOutputWindow : Window
     private readonly SemaphoreSlim _volumeGate = new(1, 1);
     private bool _loading, _closed;
     private long _selectionGeneration;
-    public SoundOutputWindow(WindowsIntegration windows, bool dark, MainWindow? quick = null)
+    public SoundOutputWindow(WindowsIntegration windows, bool dark)
     {
         Icon = AppArtwork.Icon;
         _windows = windows;
@@ -26,82 +26,6 @@ public sealed class SoundOutputWindow : Window
         Foreground = dark ? Brushes.WhiteSmoke : Brushes.Black;
         FontFamily = new FontFamily("Segoe UI, Microsoft YaHei UI"); FontSize = 14;
         var panel = new StackPanel { Margin = new Thickness(22) }; Content = panel;
-        if (quick != null)
-        {
-            Title = "PodBridge · 快捷控制";
-            DataContext = quick;
-            foreach (object key in new object[] { "Surface","Text","Line","Accent","AccentText","Muted","Selection","SelectionText",typeof(Button),typeof(ComboBox) })
-                Resources[key] = quick.Resources[key];
-            if (quick.IsDemo)
-            {
-                _outputs.ItemsSource=quick.AudioOutputs; _outputs.SelectedIndex=0;
-                _value.Text="音量  35%"; _volume.Value=35;
-                _status.Text="演示模式";
-            }
-            Width = 388; Height = 506; MinHeight = 0;
-            WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize;
-            AllowsTransparency = true;
-            WindowStartupLocation = WindowStartupLocation.Manual;
-            var work = SystemParameters.WorkArea;
-            Height = Math.Min(Height, work.Height - 24);
-            Left = work.Right - Width - 14; Top = work.Bottom - Height - 14;
-            var surface = Background;
-            Background = Brushes.Transparent;
-            Content = null;
-            Content = new Border { Background = surface, CornerRadius = new CornerRadius(20),
-                BorderBrush = dark ? Brushes.DimGray : Brushes.LightGray, BorderThickness = new Thickness(1),
-                Child = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto } };
-            TextBlock Bound(string property, int size, bool bold = false)
-            {
-                var text = new TextBlock { FontSize = size, TextTrimming = TextTrimming.CharacterEllipsis,
-                    FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal };
-                text.SetBinding(TextBlock.TextProperty, property);
-                return text;
-            }
-            var header = new DockPanel();
-            var settings = new Button { Content = "控制中心", Padding = new Thickness(9,4,9,4) };
-            settings.Click += (_,_) => quick.OpenControlCenter();
-            DockPanel.SetDock(settings, Dock.Right); header.Children.Add(settings);
-            header.Children.Add(Bound(nameof(MainWindow.DeviceName),19,true));
-            panel.Children.Add(header);
-            panel.Children.Add(Bound(nameof(MainWindow.ConnectionText),13));
-            var row = new System.Windows.Controls.Primitives.UniformGrid { Columns=3, Margin=new Thickness(0,16,0,16) };
-            foreach(var (name,property) in new[]{("左耳","LeftBatteryText"),("右耳","RightBatteryText"),("充电仓","CaseBatteryText")})
-            {
-                var cell = new StackPanel { Margin=new Thickness(10) };
-                cell.Children.Add(new TextBlock{ Text=name, FontSize=12, Opacity=.75 });
-                var level=Bound(property,18,true);
-                level.SetBinding(ToolTipProperty,property);
-                cell.Children.Add(level);
-                row.Children.Add(new Border{ Background=new SolidColorBrush(dark?Color.FromRgb(50,54,60):Colors.White),
-                    Margin=new Thickness(2,0,2,0), CornerRadius=new CornerRadius(11), Child=cell });
-            }
-            panel.Children.Add(row);
-            var actions = new System.Windows.Controls.Primitives.UniformGrid { Columns=2, Margin=new Thickness(0,0,0,12) };
-            foreach(bool disconnect in new[]{false,true})
-            {
-                var command = new Button { Content=disconnect?"断开":"连接耳机", Height=33, Margin=new Thickness(2,0,2,0) };
-                command.Click += async (_,_) => {
-                    actions.IsEnabled=false;
-                    try { var message=await quick.QuickConnectionAsync(disconnect); if(!_closed){await RefreshAsync(); _status.Text=message;} }
-                    catch(Exception ex){ _status.Text=ex.Message; }
-                    finally { actions.IsEnabled=true; }
-                };
-                if (!disconnect) command.Style=(Style)quick.Resources["PrimaryButton"];
-                actions.Children.Add(command);
-            }
-            panel.Children.Add(actions);
-            var ear = new CheckBox { Content="自动入耳检测", Foreground=Foreground, Margin=new Thickness(2,0,2,16) };
-            ear.SetBinding(CheckBox.IsCheckedProperty,nameof(MainWindow.AutoEarDetection));
-            panel.Children.Add(ear);
-            _mute.Foreground = Foreground;
-            _status.Opacity=.75;
-            PreviewKeyDown += (_,e) => { if (e.Key == System.Windows.Input.Key.Escape) Close(); };
-            Deactivated += (_,_) => Dispatcher.BeginInvoke(new Action(() =>
-            {
-                if (!IsActive && !_outputs.IsDropDownOpen && !_closed && IsVisible) Close();
-            }));
-        }
         panel.Children.Add(new TextBlock { Text = "声音输出", FontSize = 20, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 14) });
         panel.Children.Add(_outputs);
         var buttons = new WrapPanel { Margin = new Thickness(0, 10, 0, 12) };
@@ -110,7 +34,7 @@ public sealed class SoundOutputWindow : Window
         buttons.Children.Add(apply); buttons.Children.Add(refresh); panel.Children.Add(buttons);
         panel.Children.Add(_value); panel.Children.Add(_volume); panel.Children.Add(_mute);
         _status.Margin = new Thickness(0, 12, 0, 0); _status.FontSize = 12; panel.Children.Add(_status);
-        Loaded += async (_, _) => { if (quick?.IsDemo != true) await RefreshAsync(); };
+        Loaded += async (_, _) => await RefreshAsync();
         Closed += (_, _) => { _closed = true; ++_selectionGeneration; };
         _outputs.SelectionChanged += async (_, _) => await ReadVolumeAsync();
         refresh.Click += async (_, _) => await RefreshAsync();

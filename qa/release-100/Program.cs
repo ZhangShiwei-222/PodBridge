@@ -51,13 +51,19 @@ internal static class Program
         foreach(var dark in new[]{true,false})
         {
             main.Theme=dark?"Dark":"Light";
-            var quick=new SoundOutputWindow(integration,dark,main);
-            Render(quick,"quick-"+main.Theme,388,530);
+            var quick=new QuickPanelWindow(main,dark);
+            Render(quick,"quick-"+main.Theme,364,232);
             if(main.LeftBatteryText!="80%" ||main.RightBatteryText!="70%")throw new Exception("Battery binding");
             foreach(var page in new[]{"Headphones","General","Support"}) {
                 main.SelectedPage=page;Render(main,page+"-"+main.Theme,dark?800:1000,740);
             }
         }
+        typeof(MainWindow).GetField("_caseBattery",BindingFlags.NonPublic|BindingFlags.Instance)!.SetValue(main,26);
+        typeof(MainWindow).GetField("_caseAt",BindingFlags.NonPublic|BindingFlags.Instance)!.SetValue(main,DateTimeOffset.Now.AddMinutes(-10));
+        main.SelectedCandidate!.Update(main.SelectedCandidate.Reading with {CaseBattery=null,LeftBattery=97,RightBattery=null,ReceivedAt=DateTimeOffset.Now});
+        var lastCase=new QuickPanelWindow(main,false);
+        Render(lastCase,"quick-last-known",364,232);
+        if(main.QuickCaseLevel!="26%" || main.QuickCaseLabel!="充电仓 · 上次") throw new Exception("last-known case label");
         foreach(string mode in new[]{"Manual","Smart","PC"})
         {
             main.ConnectionMode=mode;
