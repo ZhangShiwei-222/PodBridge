@@ -14,6 +14,8 @@ public sealed class HeadphonePreferences
     public string EarMode { get; set; } = "Pause";
     public string RemovalTrigger { get; set; } = "EitherEar";
     public int LoweredVolume { get; set; } = 20;
+    public bool EarbudSaver { get; set; } = true;
+    public bool PauseWhileIdle { get; set; }
     public bool KeepAudioActive { get; set; }
     public bool DisableHandsFreeOnConnect { get; set; }
     public string AapMicrophoneMode { get; set; } = "auto";
@@ -24,6 +26,7 @@ public sealed class HeadphonePreferences
     public string? AlternateOutputId { get; set; }
     public static HeadphonePreferences Capture(UserSettings settings) => new()
     {
+        EarbudSaver=settings.EarbudSaver, PauseWhileIdle=settings.PauseWhileIdle,
         RestorePreviousOutput = settings.RestorePreviousOutput,
         SmartConnect = settings.SmartConnect, AutoConnect = settings.AutoConnectOnRemoval, EarDetection = settings.AutoEarDetection,
         PlayOnConnect = settings.AutoPlayOnConnect, PauseOnDisconnect = settings.AutoPauseOnDisconnect,
@@ -37,6 +40,7 @@ public sealed class HeadphonePreferences
     };
     public void Apply(UserSettings settings)
     {
+        settings.EarbudSaver=EarbudSaver && !KeepAudioActive; settings.PauseWhileIdle=PauseWhileIdle;
         settings.RestorePreviousOutput = RestorePreviousOutput;
         settings.SmartConnect = SmartConnect; settings.AutoConnectOnRemoval = AutoConnect; settings.AutoEarDetection = EarDetection;
         settings.AutoPlayOnConnect = PlayOnConnect; settings.AutoPauseOnDisconnect = PauseOnDisconnect;

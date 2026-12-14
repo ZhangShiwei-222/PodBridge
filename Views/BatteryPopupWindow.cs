@@ -151,8 +151,11 @@ public sealed class BatteryPopupWindow : Window
         Closed += (_, _) => { _closed = true; _timer.Stop(); };
         Update(snapshot);
     }
+    private PopupSnapshot? _rendered;
     public void Update(PopupSnapshot snapshot)
     {
+        if (_rendered==snapshot) return;
+        _rendered=snapshot;
         _artwork.CustomImage = snapshot.Artwork;
         _name.Text = snapshot.DeviceName;
         _source.Text = (snapshot.IsPreview ? "预览 · " : "") + snapshot.Source;

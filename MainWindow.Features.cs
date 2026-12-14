@@ -23,7 +23,7 @@ public partial class MainWindow
         ResetEarPolicies();
         foreach (string property in new[] { nameof(ConnectionMode), nameof(ConnectionHelp), nameof(RestorePreviousOutput), nameof(AutoConnectOnRemoval), nameof(AutoEarDetection), nameof(AutoPlayOnConnect),
             nameof(AutoPauseOnDisconnect), nameof(UseConnectionVolume), nameof(ConnectionVolume), nameof(EarDetectionMode),
-            nameof(EarRemovalTrigger), nameof(LoweredVolume), nameof(KeepAudioActive), nameof(DisableHandsFreeOnConnect), nameof(SwitchOutputOnRemoval), nameof(AlternateOutputId), nameof(AapMicrophone), nameof(AapTapLeft), nameof(AapTapRight) }) Changed(property);
+            nameof(EarRemovalTrigger), nameof(LoweredVolume), nameof(KeepAudioActive), nameof(EarbudSaver), nameof(PauseWhileIdle), nameof(KeepAliveStatus), nameof(DisableHandsFreeOnConnect), nameof(SwitchOutputOnRemoval), nameof(AlternateOutputId), nameof(AapMicrophone), nameof(AapTapLeft), nameof(AapTapRight) }) Changed(property);
     }
     private void ResetPreferences()
     {
@@ -105,8 +105,72 @@ public partial class MainWindow
     public string EarDetectionMode { get => _settings.EarDetectionMode; set { _settings.EarDetectionMode = value; ResetEarPolicies(); Changed(); SaveSettings(); } }
     public string EarRemovalTrigger { get => _settings.EarRemovalTrigger; set { _settings.EarRemovalTrigger = value; ResetEarPolicies(); Changed(); SaveSettings(); } }
     public int LoweredVolume { get => _settings.LoweredVolume; set { _settings.LoweredVolume = Math.Clamp(value, 0, 100); ResetEarPolicies(); Changed(); SaveSettings(); } }
-    public bool KeepAudioActive { get => _settings.KeepAudioActive; set { SetOption(KeepAudioActive, value, () => _settings.KeepAudioActive = value, nameof(KeepAudioActive)); if (!value) _ = _keepAlive.StopAsync(); } }
-    public string KeepAliveStatus => _keepAlive.IsRunning ? "静音保活正在运行" : _keepAlive.LastError ?? "静音保活未运行";
+    private readonly EarbudPowerPolicy _earbudPower=new();
+    private bool SaverBound => EarbudSaver && SelectedDevice is {} paired && _bluetooth.HasKeysFor(paired.BluetoothAddress);
+    public bool EarbudSaver
+    {
+        get=>_settings.EarbudSaver;
+        set
+        {
+            if(EarbudSaver==value) return;
+            _settings.EarbudSaver=value;
+            if(value)
+            {
+                _settings.KeepAudioActive=false; _ = _keepAlive.StopAsync();
+                if (_autoInFlight && !Fresh) _connectionCancellation?.Cancel();
+            }
+            Changed(); Changed(nameof(KeepAudioActive)); Changed(nameof(KeepAliveStatus)); SaveSettings();
+        }
+    }
+    public bool PauseWhileIdle { get=>_settings.PauseWhileIdle; set { SetOption(PauseWhileIdle,value,()=>_settings.PauseWhileIdle=value,nameof(PauseWhileIdle)); if(!value) { _idlePause?.Cancel(); _seenWorn=false; } } }
+    public bool KeepAudioActive
+    {
+        get=>_settings.KeepAudioActive;
+        set
+        {
+            if(KeepAudioActive==value) return;
+            _settings.KeepAudioActive=value;
+            if (value) _settings.EarbudSaver=false; else _ = _keepAlive.StopAsync();
+            Changed(); Changed(nameof(EarbudSaver)); Changed(nameof(KeepAliveStatus)); SaveSettings();
+        }
+    }
+    public string KeepAliveStatus => EarbudSaver ? "耳机省电已开启，静音保活关闭。" :
+        _keepAlive.IsRunning ? "静音保活正在运行" : _keepAlive.LastError ?? "静音保活未运行";
+    private CancellationTokenSource? _idlePause;
+    private bool _seenWorn;
+    private void ObserveIdle(AirPodsReading r)
+    {
+        if(!PauseWhileIdle || _qa || _locked || _manualDisconnect || !Identified(r) || SelectedDevice?.IsConnected!=true)
+        { _seenWorn=false; _idlePause?.Cancel(); return; }
+        if(AudioSessionPolicy.Worn(r))
+        { _seenWorn=true; _idlePause?.Cancel(); return; }
+        if (r.LeftInEar!=false || r.RightInEar!=false) { _idlePause?.Cancel();return; }
+        if(!_seenWorn || _idlePause!=null) return;
+        _seenWorn=false;
+        _=PauseIdleAsync(SelectedDevice,r.ReceivedAt);
+    }
+    private async Task PauseIdleAsync(PairedDevice device,DateTimeOffset firstOff)
+    {
+        using var guard=_idlePause=CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        long context=_contextGeneration;
+        bool Valid()=>!guard.IsCancellationRequested && PauseWhileIdle && !_manualDisconnect && !_locked && !_exit
+            && context==_contextGeneration && SelectedDevice?.Id==device.Id && SelectedDevice.IsConnected && Fresh
+            && CurrentReading is {LeftInEar:false,RightInEar:false} r && Identified(r);
+        try
+        {
+            var before=await _windows.GetMediaStateAsync();
+            if (!before.IsPlaying || !Valid() || !SameContainer(await _windows.GetDefaultOutputContainerIdAsync(),device.ContainerId)) return;
+            await Task.Delay(5000,guard.Token);
+            bool StillIdle()=>Valid() && EarbudPowerPolicy.ConfirmedIdle(CurrentReading,firstOff,DateTimeOffset.Now);
+            if(!StillIdle()) return;
+            var after=await _windows.GetMediaStateAsync();
+            if(!after.IsPlaying || before.SessionId!=after.SessionId || !SameContainer(await _windows.GetDefaultOutputContainerIdAsync(),device.ContainerId)) return;
+            ActivityText=await _windows.SendMediaForSessionAsync("pause",before.SessionId,StillIdle);
+        }
+        catch(OperationCanceledException) { }
+        catch(Exception ex) { if(!_exit) LogExperience("idle-pause "+ex.GetType().Name); }
+        finally { if(ReferenceEquals(_idlePause,guard)) _idlePause=null; }
+    }
     public bool ShowTrayBattery { get => _settings.ShowTrayBattery; set { _settings.ShowTrayBattery = value; ApplyTray(); Changed(); SaveSettings(); } }
     private void ResetEarPolicies()
     {
@@ -187,12 +251,12 @@ public partial class MainWindow
     }
     private async Task UpdateKeepAliveAsync()
     {
-        if (!KeepAudioActive || SelectedDevice?.IsConnected != true || SelectedDevice.ContainerId is null)
+        if (EarbudSaver || _locked || _manualDisconnect || _returnedOpen || _reconnectPower.ClosedCase || !KeepAudioActive || SelectedDevice?.IsConnected != true || SelectedDevice.ContainerId is null)
         { if (_keepAlive.EndpointId is not null) await _keepAlive.StopAsync(); Changed(nameof(KeepAliveStatus)); return; }
-        if (DateTimeOffset.Now < _keepAliveRetryAt) return;
+        if (_keepAlive.IsRunning || DateTimeOffset.Now < _keepAliveRetryAt) return;
         var selected = SelectedDevice;
         string? endpoint = await AudioEndpointControl.FindPreferredRenderEndpointAsync(selected.ContainerId);
-        if (_exit || !KeepAudioActive || selected.Id != SelectedDevice?.Id) return;
+        if (_exit || EarbudSaver || _locked || _manualDisconnect || _returnedOpen || _reconnectPower.ClosedCase || !KeepAudioActive || selected.Id != SelectedDevice?.Id) return;
         if (endpoint is null) { await _keepAlive.StopAsync(); return; }
         try { await _keepAlive.StartAsync(endpoint, _lifetime.Token); }
         catch (Exception ex) { _keepAliveRetryAt = DateTimeOffset.Now.AddSeconds(15); ActivityText = "保活未启动：" + ex.Message; }

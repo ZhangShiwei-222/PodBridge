@@ -16,7 +16,7 @@ public static class AudioEndpointControl
         return stereo.Length == 1 ? stereo[0].Id : await FindRenderEndpointAsync(containerId);
     }
     [ComImport, Guid("C02216F6-8C67-4B5B-9D00-D008E73E0064"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    private interface IAudioMeterInformation
+    internal interface IAudioMeterInformation
     {
         [PreserveSig] int GetPeakValue(out float peak);
     }

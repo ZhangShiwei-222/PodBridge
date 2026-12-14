@@ -47,6 +47,14 @@ internal static class Program
             var enc=new PngBitmapEncoder();enc.Frames.Add(BitmapFrame.Create(bitmap));
             using var f=File.Create(Path.Combine(args[0],name+".png"));enc.Save(f);
         }
+        var series=(PodBridge.Protocol.BatteryHistory)typeof(MainWindow).GetField("_history",BindingFlags.NonPublic|BindingFlags.Instance)!.GetValue(main)!;
+        for(int i=0;i<=165;i++)
+        {
+            if(i>70 && i<90) continue;
+            var time=DateTimeOffset.Now.AddMinutes(i-165);
+            series.Observe(main.SelectedCandidate!.Reading with { ReceivedAt=time,BoundDeviceAddress=0x1234, LeftInCase=false,RightInCase=false,
+                BatteryResolutionPercent=1,LeftBattery=98-i/3,RightBattery=91-i/4,CaseBattery=i%30==0?70-i/10:null },0x1234,time);
+        }
         using var integration=new WindowsIntegration();
         foreach(var dark in new[]{true,false})
         {
@@ -54,7 +62,7 @@ internal static class Program
             var quick=new QuickPanelWindow(main,dark);
             Render(quick,"quick-"+main.Theme,364,232);
             if(main.LeftBatteryText!="80%" ||main.RightBatteryText!="70%")throw new Exception("Battery binding");
-            foreach(var page in new[]{"Headphones","General","Support"}) {
+            foreach(var page in new[]{"Headphones","Battery","General","Support"}) {
                 main.SelectedPage=page;Render(main,page+"-"+main.Theme,dark?800:1000,740);
             }
         }
@@ -64,6 +72,22 @@ internal static class Program
         var lastCase=new QuickPanelWindow(main,false);
         Render(lastCase,"quick-last-known",364,232);
         if(main.QuickCaseLevel!="26%" || main.QuickCaseLabel!="充电仓 · 上次") throw new Exception("last-known case label");
+        main.SelectedPage="Battery";
+        Render(main,"Battery-Full",1000,1190);
+        var warning=new LowBatteryWindow("演示耳机","右耳仍为 36%，请检查是否放好",false,false,notice:new PodBridge.Protocol.ChargeNotice("耳机可能未充上电","",true));
+        Render(warning,"charge-check",368,118);
+        var charged=new LowBatteryWindow("演示耳机","左耳 100% · 右耳 100%",true,false,notice:new PodBridge.Protocol.ChargeNotice("充电完成","",false));
+        Render(charged,"charge-complete",368,118);
+        foreach(string range in new[]{"24","168","3"})
+        {
+            main.BatteryRange=range;
+            Render(main,"range-"+range,800,740);
+            if(main.BatteryRange!=range) throw new Exception("Range selection");
+        }
+        var empty=new MainWindow(true);
+        empty.SelectedPage="Battery";
+        Render(empty,"empty",800,740);
+        if(empty.Today.Usage!=0 || empty.Week.LeftRate!=null) throw new Exception("No sample fallback");
         foreach(string mode in new[]{"Manual","Smart","PC"})
         {
             main.ConnectionMode=mode;

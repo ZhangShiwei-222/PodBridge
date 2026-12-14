@@ -1,20 +1,25 @@
 # PodBridge
 
-Windows 上的 AirPods 助手。当前版本 **1.3.0**，主要以 AirPods 2 完成本机验证。
+Windows 上的 AirPods 助手。当前版本 **1.4.1**，主要以 AirPods 2 完成本机验证。
 
 ## 下载与运行
 
-从 [Releases](https://github.com/ZhangShiwei-222/PodBridge/releases) 下载 `PodBridge-1.3.0-win-x64.exe`，双击运行。单文件内置 .NET/WPF 运行库、动画与使用指南，适用于 Windows 10/11 x64。
+从 [Releases](https://github.com/ZhangShiwei-222/PodBridge/releases) 下载 `PodBridge-1.4.1-win-x64.exe`，双击运行。单文件内置 .NET/WPF 运行库、动画与使用指南，适用于 Windows 10/11 x64。
 
 主窗口左下角可直接切换“开机自启动”，与首选项中的同名开关同步。关闭主窗口后继续在托盘运行。同一时间只运行一个实例。
 
-安装版请下载 [PodBridge-1.3.0-Setup-x64.exe](https://github.com/ZhangShiwei-222/PodBridge/releases/download/v1.3.0/PodBridge-1.3.0-Setup-x64.exe)。升级时先退出旧程序，选原安装目录。应用和安装包未做代码签名，可核对发布页提供的 SHA-256。更多改动见 [更新记录](CHANGELOG.md)。
+安装版请下载 [PodBridge-1.4.1-Setup-x64.exe](https://github.com/ZhangShiwei-222/PodBridge/releases/download/v1.4.1/PodBridge-1.4.1-Setup-x64.exe)。升级时先退出旧程序，选原安装目录。应用和安装包未做代码签名，可核对发布页提供的 SHA-256。更多改动见 [更新记录](CHANGELOG.md)。
 
 ## 已实现
 
+- 新增「耳机省电」。已绑定身份的耳机保留开盖快连，归仓合盖或没有新广播时不反复重连。默认关闭静音保活，升级时保留此前主动开启保活的选择。另可勾选「双耳摘下 5 秒后暂停播放」，只在同一播放器、耳机输出和双耳摘下状态都确认时尝试暂停。实际续航变化尚未实测。
+- 「电池与续航」显示近 3 小时、24 小时或 7 天的电量图，统计佩戴时间和每小时耗电，比较最近两周的满电续航估算。旧版记录缺少佩戴状态，只用于电量图。
+- 充电完成、单耳充电异常和双耳耗电差异提醒可分别关闭。依赖已识别的精细电量，收到新数据时才判断。
+- 稳定连接后使用 Windows 设备变化通知和定时复查，减少重复查询。
+
 - 开盖预连接，取出后继续当前请求。分别记录音频端点可用、默认输出切换和播放信号时间。
 - 托盘启动按需加载控制中心。右键可暂停自动连接 15 分钟或 1 小时，锁屏时暂停主动重连。
-- 双耳入盒时可恢复原输出，单耳换边时保持播放。Windows 11 可在默认输出切换后尝试修复仍留在扬声器的浏览器声音，支持关闭。仅在检测到旧输出上有活跃浏览器且跟随系统默认时尝试，无法保证每次都能迁移。
+- 双耳入盒时可恢复原输出，单耳换边时保持播放。Windows 11 可针对仍在旧输出播放的浏览器和部分播放器尝试修复应用音频路由。保留手动指定的应用输出，实际效果取决于播放器与系统版本。
 
 - 单击托盘查看电量、连接或断开耳机、切换入耳检测。点击外部或按 Esc 收起。右键菜单保留声音输出与音量工具。
 - 每副耳机可独立选择电脑优先、智能连接或手动连接。智能模式连续失败三次后暂停后台请求。
@@ -47,7 +52,7 @@ Windows 上的 AirPods 助手。当前版本 **1.3.0**，主要以 AirPods 2 完
 dotnet publish PodBridge.csproj -p:PublishProfile=SingleFile -p:Platform=x64
 ```
 
-产物位于 dist/single-file/PodBridge.exe。构建安装程序时，将其复制为 dist/PodBridge-1.3.0-win-x64.exe，再运行 Installer/Build.ps1。
+产物位于 dist/single-file/PodBridge.exe。构建安装程序时，将其复制为 dist/PodBridge-1.4.1-win-x64.exe，再运行 Installer/Build.ps1。
 
 策略与解码测试：
 

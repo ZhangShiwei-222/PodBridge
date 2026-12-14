@@ -34,12 +34,18 @@ public partial class MainWindow
         {
             if (_qa || _exit) return;
             _locked = args.Reason == SessionSwitchReason.SessionLock;
-            if (_locked) { SuspendAutomaticActions(); DismissCasePopup("locked"); }
+            if (_locked) { _idlePause?.Cancel(); _seenWorn=false; _ = _keepAlive.StopAsync(); SuspendAutomaticActions(); DismissCasePopup("locked"); }
             else
             {
+                _earbudPower.Reset(); _lastProcessed=null; _lastInventoryRefresh=default; _lastStateProbe=default; _lastEndpointCheck=default;
                 _popupPolicy.Reset();
                 _ = RunRecoveryAsync();
                 ResumeAutomaticActions();
+                if(_pendingNotice is {} notice)
+                {
+                    _pendingNotice=null;
+                    if(DateTimeOffset.Now-_noticeAt<TimeSpan.FromMinutes(20)) NotifyCharge(notice);
+                }
             }
             LogExperience(_locked ? "session-locked" : "session-unlocked");
         });
@@ -120,6 +126,17 @@ public partial class MainWindow
         catch (Exception ex) { if (!_exit) LogExperience("return-output " + ex.GetType().Name); }
     }
 
+    private async Task RecoverPlayerAsync()
+    {
+        try
+        {
+            string status=await BrowserOutput.RecoverAsync();
+            if(status=="none" || _exit) return;
+            LogExperience("player-recovery "+status);
+            if(status!="restored") ActivityText="上次播放器切换未能自动核验。可在 Windows 音量混合器检查应用的输出设置。";
+        }
+        catch(Exception ex) { if(!_exit) LogExperience("player-recovery "+ex.GetType().Name); }
+    }
     private CancellationTokenSource? _handoff;
     public bool FollowBrowserAudio
     {
@@ -133,60 +150,66 @@ public partial class MainWindow
     private async Task VerifyHandoffAsync(string device, string endpoint, string? previous)
     {
         _handoff?.Cancel();
-        if (!FollowBrowserAudio || _exit || AutoSuspended || _qa) return;
+        if (!FollowBrowserAudio || _exit || AutoSuspended || _qa || !OperatingSystem.IsWindowsVersionAtLeast(10,0,22000)) return;
         using var watch = _handoff = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
         var token = watch.Token;
-        watch.CancelAfter(TimeSpan.FromSeconds(9));
-        bool attempted = false, blocked = false;
-        int oldSamples = 0;
-        string? old = previous==endpoint ? null : previous;
+        watch.CancelAfter(TimeSpan.FromSeconds(38));
+        bool observed=false, attempted=false;
+        var policy = new HandoffPolicy();
+        string? old=previous==endpoint ? null : previous;
         bool Current() => !token.IsCancellationRequested && !_exit && !AutoSuspended && !_manualDisconnect
             && !_returnedOpen && !_reconnectPower.ClosedCase && SelectedDevice?.Id==device;
         try
         {
-            for (int i=0;i<16;i++)
+            int burst=0;
+            for (int i=0;i<36;i++)
             {
-                await Task.Delay(i<6 ? 180 : 450,token);
+                await Task.Delay(i<7 || burst>0 ? 180 : i<14 ? 500 : 1800,token);
                 if (!Current() || await _windows.DefaultRenderIdAsync()!=endpoint) return;
-                bool signal = await AudioEndpointControl.HasSignalAsync(endpoint);
-                if (signal)
+                bool signal=await AudioEndpointControl.HasSignalAsync(endpoint);
+                var audible=signal ? await BrowserOutput.ActiveAsync(endpoint,true) : Array.Empty<BrowserOutput.Browser>();
+                if (!observed && audible.Length>0)
                 {
-                    if (Current()) LogExperience($"audio-signal browserRefresh={attempted} " + _timing.Summary(DateTimeOffset.Now));
-                    return;
+                    observed=true;
+                    LogExperience($"player-signal refreshed={attempted} " + _timing.Summary(DateTimeOffset.Now));
                 }
-                if (attempted || blocked) continue;
-                if (old==null)
+                if(old==null && (i<4 || i%3==0))
                 {
-                    var other=(await _windows.GetAudioOutputsAsync()).Where(o=>o.Id!=endpoint).ToList();
-                    foreach (var output in other)
-                        if (await AudioEndpointControl.HasSignalAsync(output.Id) && (await BrowserOutput.ActiveAsync(output.Id)).Length==1)
-                        { old=output.Id; break; }
-                    if (old==null) continue;
+                    var candidates=new List<string>();
+                    foreach(var output in await _windows.GetAudioOutputsAsync())
+                        if(output.Id!=endpoint && (await BrowserOutput.ActiveAsync(output.Id,true)).Length>0) candidates.Add(output.Id);
+                    if(candidates.Count==1) old=candidates[0];
                 }
-                bool oldSignal=await AudioEndpointControl.HasSignalAsync(old);
-                if (!oldSignal) continue;
-                if (++oldSamples<3) continue;
-                var apps=await BrowserOutput.ActiveAsync(old);
-                if (apps.Length!=1) continue;
-                bool follows=await BrowserOutput.FollowsDefaultAsync(apps[0]);
-                if (!follows) { blocked=true; LogExperience("browser-output pinned-preserved"); continue; }
-                var volume=await AudioEndpointControl.ReadAsync(endpoint);
-                if (volume.Muted || volume.VolumePercent==0) return;
-                if (!BrowserOutput.CanRefresh(Current() && await _windows.DefaultRenderIdAsync()==endpoint,
-                    !await AudioEndpointControl.HasSignalAsync(endpoint),oldSignal,follows,apps.Length,attempted)) return;
-                if (!Current() || !(await BrowserOutput.ActiveAsync(old)).Contains(apps[0])) return;
-                attempted=true;
-                LogExperience("browser-output refresh");
-                bool reset=await BrowserOutput.RefreshAsync(apps[0],endpoint,token);
-                LogExperience("browser-output preference-restored=" + reset);
+                if (old==null) { if(observed && i>=6) return; continue; }
+                var playing=await BrowserOutput.ActiveAsync(old,true);
+                var stuck=policy.Observe(playing, audible);
+                if (playing.Length>0 && burst==0) burst=3;
+                if (burst>0) burst--;
+                if (observed && playing.Length==0 && i>=6) return;
+                foreach(var player in stuck)
+                {
+                    if(!Current() || await _windows.DefaultRenderIdAsync()!=endpoint) return;
+                    try
+                    {
+                        if(!await BrowserOutput.FollowsDefaultAsync(player)) { LogExperience("player-output pinned-preserved"); continue; }
+                    }
+                    catch (Exception ex) { LogExperience("player-output unavailable "+ex.GetType().Name); continue; }
+                    var volume=await AudioEndpointControl.ReadAsync(endpoint);
+                    if (volume.Muted || volume.VolumePercent==0) return;
+                    if (!Current() || !(await BrowserOutput.ActiveAsync(old,true)).Contains(player)
+                        || (await BrowserOutput.ActiveAsync(endpoint,true)).Contains(player)) continue;
+                    attempted=true;
+                    bool reset=await BrowserOutput.RefreshAsync(player,endpoint,token);
+                    LogExperience("player-output preference-restored=" + reset);
+                    if(!reset) { await RecoverPlayerAsync(); return; }
+                }
             }
-            if (!Current()) return;
-            LogExperience("audio-signal not-observed oldSamples=" + oldSamples);
-            if (oldSamples>=3) ActivityText = "默认输出已切换，浏览器仍可能在原设备播放。请检查浏览器的音量混合器设置。";
+            if (Current() && attempted && !observed) ActivityText="已切换默认输出，尚未检测到播放器在耳机出声。";
         }
         catch (OperationCanceledException) { }
         catch (Exception error)
         {
+            if (attempted && !_exit) await RecoverPlayerAsync();
             if (Current()) LogExperience($"audio-signal unavailable {error.GetType().Name} {error.HResult:X8}");
         }
         finally { if (ReferenceEquals(_handoff,watch)) _handoff=null; }

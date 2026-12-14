@@ -1,5 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Diagnostics;
+using System.IO;
+using System.Text.Json;
 
 namespace PodBridge.Services;
 
@@ -28,6 +30,8 @@ public static class BrowserOutput
         [PreserveSig] int GetProcessId(out uint id);
     }
     public sealed record Browser(uint Pid, string Name, long Started);
+    public static bool Supported(string name) => name is "chrome" or "msedge" or "firefox" or "brave" or "vivaldi" or "opera"
+        or "applemusic" or "cloudmusic" or "qqmusic" or "bilibili" or "potplayermini" or "potplayermini64";
     private static Browser? Identify(uint pid)
     {
         if (pid == 0 || pid > int.MaxValue) return null;
@@ -35,12 +39,20 @@ public static class BrowserOutput
         {
             using var process = Process.GetProcessById((int)pid);
             var name = process.ProcessName.ToLowerInvariant();
-            if (name is not ("chrome" or "msedge" or "firefox" or "brave" or "vivaldi" or "opera")) return null;
+            if (!Supported(name)) return null;
             return new(pid, name, process.StartTime.ToUniversalTime().Ticks);
         }
         catch { return null; }
     }
-    public static Task<Browser[]> ActiveAsync(string endpoint) => CoreAudioNative.RunAsync(() =>
+    public static Task<Browser[]> ActiveAsync(string endpoint, bool requireSignal = false)
+        => EnumerateAsync(endpoint,requireSignal,null);
+    public static async Task<int> ReadableMetersAsync(string endpoint)
+    {
+        int samples=0;
+        await EnumerateAsync(endpoint,false,()=>samples++);
+        return samples;
+    }
+    private static Task<Browser[]> EnumerateAsync(string endpoint,bool requireSignal,Action? meterRead) => CoreAudioNative.RunAsync(() =>
     {
         CoreAudioNative.IMMDevice? device = null;
         object? sessions = null; IListSessions? list = null;
@@ -56,9 +68,14 @@ public static class BrowserOutput
                 if(list.GetSession(i,out var raw)<0) continue;
                 try
                 {
+                    if(meterRead!=null && raw is AudioEndpointControl.IAudioMeterInformation testMeter && testMeter.GetPeakValue(out _)>=0) meterRead();
                     var item=(ISession)raw;
                     if (item.GetState(out var state)>=0 && state==1 && item.GetProcessId(out var id)>=0 && Identify(id) is { } browser)
+                    {
+                        if (requireSignal && (raw is not AudioEndpointControl.IAudioMeterInformation meter
+                            || meter.GetPeakValue(out float peak)<0 || peak<=0.0001f)) continue;
                         browsers.Add(browser);
+                    }
                 }
                 finally { CoreAudioNative.Release(raw); }
             }
@@ -125,44 +142,87 @@ public static class BrowserOutput
         int activeBrowsers, bool alreadyTried) =>
         stillDefault && silent && oldSignal && unpinned && activeBrowsers==1 && !alreadyTried;
 
-    // Pulse the app's output preference, then return it to "Default". Never replace a pin
-    // chosen by the user, even when a manual edit happens during this operation.
-    public static Task<bool> RefreshAsync(Browser browser, string id, CancellationToken token)
-        => CoreAudioNative.RunAsync(() => Policy(obj =>
+    private sealed record Pending(Browser Player,string Target);
+    private static readonly object Gate = new();
+    private static string Journal => Path.Combine(SettingsStore.DataDirectory,"media-handoff.json");
+    public static bool OwnsRoute(Browser expected, Browser? running, string desired, string actual)
+        => running==expected && Supported(expected.Name) && !string.IsNullOrEmpty(desired)
+            && string.Equals(desired,actual,StringComparison.OrdinalIgnoreCase);
+
+    private static bool Rollback(IntPtr obj,Pending change)
+    {
+        var player=change.Player;
+        if (Identify(player.Pid)!=player) return false;
+        foreach(int role in new[]{1,0})
         {
-            string target = @"\\?\SWD#MMDEVAPI#" + id + "#{e6327cad-dcec-4949-ae8a-991e976a79d2}";
-            if (Read(obj,browser,0)!="" || Read(obj,browser,1)!="") return false;
-            bool written=false;
-            CoreAudioNative.IMMDeviceEnumerator? enumerator=null;
-            try
+            var actual=Read(obj,player,role);
+            if (OwnsRoute(player,Identify(player.Pid),change.Target,actual)) Write(obj,player,role,"");
+        }
+        if (Enumerable.Range(0,2).Any(role=>OwnsRoute(player,player,change.Target,Read(obj,player,role)))) return false;
+        File.Delete(Journal);
+        return true;
+    }
+    public static Task<string> RecoverAsync() => CoreAudioNative.RunAsync(() =>
+    {
+        lock (Gate)
+        {
+            if(!File.Exists(Journal)) return "none";
+            if(new FileInfo(Journal).Length>4096) return "invalid";
+            var pending=JsonSerializer.Deserialize<Pending>(File.ReadAllBytes(Journal));
+            if(pending==null || pending.Player==null || !Supported(pending.Player.Name)
+                || pending.Target==null || !pending.Target.StartsWith(@"\\?\SWD#MMDEVAPI#{0.0.0.",StringComparison.OrdinalIgnoreCase)) return "invalid";
+            if(Identify(pending.Player.Pid)!=pending.Player)
             {
-                enumerator=CoreAudioNative.CreateEnumerator();
-                foreach(var role in new[]{0,1})
+                // Never use a recycled pid to edit another app's setting.
+                File.Delete(Journal);
+                return "expired-process";
+            }
+            return Policy(obj=>Rollback(obj,pending)) ? "restored" : "pending";
+        }
+    });
+
+    public static Task<bool> RefreshAsync(Browser browser, string id, CancellationToken token)
+        => CoreAudioNative.RunAsync(() =>
+    {
+        lock (Gate)
+        {
+            if (File.Exists(Journal)) return false;
+            return Policy(obj =>
+            {
+                string target = @"\\?\SWD#MMDEVAPI#" + id + "#{e6327cad-dcec-4949-ae8a-991e976a79d2}";
+                var change=new Pending(browser,target);
+                CoreAudioNative.IMMDeviceEnumerator? enumerator=null;
+                try
                 {
-                    CoreAudioNative.Check(enumerator.GetDefaultAudioEndpoint(0,role,out var device));
+                    enumerator=CoreAudioNative.CreateEnumerator();
+                    foreach(var role in new[]{0,1})
+                    {
+                        CoreAudioNative.Check(enumerator.GetDefaultAudioEndpoint(0,role,out var device));
+                        try
+                        {
+                            CoreAudioNative.Check(device.GetId(out var actual));
+                            if (actual!=id) return false;
+                        }
+                        finally { CoreAudioNative.Release(device); }
+                    }
+                    token.ThrowIfCancellationRequested();
+                    if (Read(obj,browser,0)!="" || Read(obj,browser,1)!="") return false;
+                    Directory.CreateDirectory(SettingsStore.DataDirectory);
+                    File.WriteAllBytes(Journal+".tmp",JsonSerializer.SerializeToUtf8Bytes(change));
+                    File.Move(Journal+".tmp",Journal);
+                    bool restored;
                     try
                     {
-                        CoreAudioNative.Check(device.GetId(out var actual));
-                        if (actual!=id) return false;
+                        token.ThrowIfCancellationRequested();
+                        Write(obj,browser,1,target);
+                        if (Read(obj,browser,0)=="") Write(obj,browser,0,target);
+                        token.WaitHandle.WaitOne(550);
                     }
-                    finally { CoreAudioNative.Release(device); }
+                    finally { restored=Rollback(obj,change); }
+                    return restored;
                 }
-                token.ThrowIfCancellationRequested();
-                if (Read(obj,browser,0)!="" || Read(obj,browser,1)!="") return false;
-                Write(obj,browser,1,target);
-                written=true;
-                if (Read(obj,browser,0)=="") Write(obj,browser,0,target);
-                token.WaitHandle.WaitOne(550);
-            }
-            finally
-            {
-                CoreAudioNative.Release(enumerator);
-                for (int role=0;written && role<=1;role++)
-                {
-                    if(string.Equals(Read(obj,browser,role),target,StringComparison.OrdinalIgnoreCase))
-                        Write(obj,browser,role,"");
-                }
-            }
-            return Read(obj,browser,0)=="" && Read(obj,browser,1)=="";
-        }));
+                finally { CoreAudioNative.Release(enumerator); }
+            });
+        }
+    });
 }

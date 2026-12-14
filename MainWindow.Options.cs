@@ -110,14 +110,15 @@ public partial class MainWindow
     }
     private async void FastReconnectTick(object? sender, EventArgs args)
     {
-        if (_qa || _exit || AutoSuspended || _returnedOpen || _aapConfigurationBusy || _manualDisconnect || !AutoConnectOnRemoval || _connecting || _reconnectTickBusy || SelectedDevice?.ContainerId is null) return;
+        if (_qa || _exit || AutoSuspended || _returnedOpen || _aapConfigurationBusy || _profileBusy || _manualDisconnect || !AutoConnectOnRemoval || _connecting || _reconnectTickBusy || SelectedDevice?.ContainerId is null) return;
         _reconnectTickBusy = true;
         try
         {
             var selected = SelectedDevice;
             if (_audioSession.Yielding || !_reconnectPower.AllowBackground(_settings.SmartConnect)) return;
+            if (!_autoOutputApplied && !_earbudPower.CanRequest(DateTimeOffset.Now,true,EarbudSaver,SaverBound,false)) return;
             if (!_autoOutputApplied && !_reconnectPower.CanTry(DateTimeOffset.Now - _lastAutoConnect, false)) return;
-            if (_autoOutputApplied && DateTimeOffset.Now - _lastEndpointCheck < TimeSpan.FromSeconds(3)) return;
+            if (_autoOutputApplied && DateTimeOffset.Now - _lastEndpointCheck < TimeSpan.FromSeconds(ProbeSeconds)) return;
             _lastEndpointCheck = DateTimeOffset.Now;
             if (Fresh && CurrentReading is { CaseOpen: false, LeftInCase: true, RightInCase: true } && Identified(CurrentReading)) return;
             var endpoints = await GetAudioEndpointsCachedAsync(selected.ContainerId).WaitAsync(TimeSpan.FromSeconds(4));
@@ -126,6 +127,7 @@ public partial class MainWindow
             if (!endpoints.Any(e => e.Active) && _autoOutputApplied)
             {
                 _autoOutputApplied = false;
+                _earbudPower.LostAudio(DateTimeOffset.Now);
                 _audioSession.Disconnected(_settings.SmartConnect, Fresh && CurrentReading is { } r && Identified(r) && Protocol.AudioSessionPolicy.Worn(r));
                 if (_audioSession.Yielding)
                 {
@@ -172,6 +174,8 @@ public partial class MainWindow
         bool physicalTrigger = identified && (_reconnectPower.Observe(reading!) || reopened);
         if (identified && !backgroundFallback)
         {
+            bool wakeForWear=_earbudPower.Observe(reading!,DateTimeOffset.Now);
+            if (SaverBound) physicalTrigger=(wakeForWear || reopened) && !(_sawOutside && _earbudPower.Docked && !_returnedOpen);
             if (_audioSession.Yielding)
             {
                 _audioSession.ObservePresence(reading!, reopened);
@@ -195,6 +199,7 @@ public partial class MainWindow
             }
         }
         if (_audioSession.Yielding || AutoSuspended || _returnedOpen || _reconnectPower.ClosedCase) return;
+        if (!_earbudPower.CanRequest(DateTimeOffset.Now,true,EarbudSaver,SaverBound,physicalTrigger)) return;
         if (physicalTrigger && _autoInFlight)
         {
             _wakePending = true;
@@ -234,7 +239,7 @@ public partial class MainWindow
         ActivityText = _settings.SmartConnect && _reconnectPower.Offline
             ? "智能连接已暂停，重新开盖、取出耳机或点击连接即可重试。" : result.Message;
         LogExperience("auto-connect-result " + result.Message);
-        if (!_autoOutputApplied && pending && !_reconnectPower.ClosedCase && Fresh && CurrentReading is { } latest && Identified(latest))
+        if (!_autoOutputApplied && pending && !(_earbudPower.Docked && SaverBound) && !_reconnectPower.ClosedCase && Fresh && CurrentReading is { } latest && Identified(latest))
         {
             await AutoConnectFromReadingAsync(latest, reopened: true);
             return;
@@ -278,6 +283,10 @@ public partial class MainWindow
             using var wake = _renderWake = wasActive ? null : new RenderWake();
             if (!wasActive)
             {
+                // The case may have closed while Windows enumerated its audio endpoints.
+                if (automatic && (AutoSuspended || _manualDisconnect || _returnedOpen || _reconnectPower.ClosedCase
+                    || !_earbudPower.CanRequest(DateTimeOffset.Now,true,EarbudSaver,SaverBound,!passive)))
+                    return "等待开盖、取出或佩戴耳机。";
                 _timing.Requested(DateTimeOffset.Now);
                 if (_exit || SelectedDevice?.Id != selected.Id) return "所选耳机已改变，未发送连接请求。";
                 var request = await BluetoothAudioReconnect.RequestAsync(selected.ContainerId, cancellationToken: cancellation.Token).WaitAsync(TimeSpan.FromSeconds(12));
@@ -322,10 +331,11 @@ public partial class MainWindow
                     if (!output.Applied) return "耳机已连接，但声音输出未切换。" + output.Message;
                     LogExperience($"audio-output-verified wasActive={wasActive} elapsedMs={elapsed.ElapsedMilliseconds} " + _timing.Summary(DateTimeOffset.Now));
                     if (!AutoSuspended && RestorePreviousOutput) _audioSession.Connected(active.Id, previous);
-                    _ = VerifyHandoffAsync(selected.Id, active.Id, previous);
+                    if (!automatic || !wasActive || previous != active.Id) _ = VerifyHandoffAsync(selected.Id, active.Id, previous);
                     string result = output.Message;
                     _endpointCacheTask = null;
                     _autoOutputApplied = true;
+                    _lastStateProbe=default;
                     if (!wasActive && UseConnectionVolume && !_exit && SelectedDevice?.Id == selected.Id)
                     {
                         try { await AudioEndpointControl.SetVolumeAsync(active.Id, ConnectionVolume).WaitAsync(TimeSpan.FromSeconds(3), cancellation.Token); }
@@ -336,7 +346,8 @@ public partial class MainWindow
                     ActivityText = result;
                     return new(true, "耳机输出已就绪。" + result);
                 }
-                if ((!passive || _wakePending) && retries < 1 && elapsed.ElapsedMilliseconds >= nextRetry)
+                if ((!passive || _wakePending) && retries < 1 && elapsed.ElapsedMilliseconds >= nextRetry
+                    && _earbudPower.MayRepeat(automatic,EarbudSaver,SaverBound,DateTimeOffset.Now))
                 {
                     var retry = await BluetoothAudioReconnect.RequestAsync(selected.ContainerId, cancellationToken: cancellation.Token).WaitAsync(TimeSpan.FromSeconds(5));
                     lastRequest = elapsed.ElapsedMilliseconds; retries++;
@@ -345,6 +356,7 @@ public partial class MainWindow
                 if (wake != null) await wake.WaitAsync(passive && !_wakePending ? 650 : 300, cancellation.Token);
                 else await Task.Delay(250, cancellation.Token);
             }
+            if (automatic && SaverBound && !_earbudPower.MayRepeat(true,true,true,DateTimeOffset.Now)) return "等待开盖、取出或佩戴耳机。";
             return automatic ? "已发送连接请求，尚未接通；稍后将自动重试。" : "已发送连接请求，尚未接通。";
         }
         catch (TimeoutException) { return "Windows 连接请求尚未完成，请稍后重试。"; }

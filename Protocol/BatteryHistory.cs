@@ -2,21 +2,34 @@ using System.IO;
 using System.Text.Json;
 namespace PodBridge.Protocol;
 
-public sealed class BatteryHistory
+public sealed partial class BatteryHistory
 {
-    public sealed record Point(DateTimeOffset At,int? Left,int? Right,int? Case,bool LDrain,bool RDrain);
+    public sealed record Point(DateTimeOffset At,int? Left,int? Right,int? Case,bool LDrain,bool RDrain,bool? LWorn=null,bool? RWorn=null);
     private readonly List<Point> _points = new();
     private readonly string? _path;
     private DateTimeOffset _saved;
+    private bool _dirty;
+    public IReadOnlyList<Point> Points => _points;
+    public void Flush()
+    {
+        if (_path==null || !_dirty) return;
+        try
+        {
+            using (var stream=File.Create(_path+".tmp")) JsonSerializer.Serialize(stream,_points);
+            File.Move(_path+".tmp",_path,true);
+            _dirty=false;
+        }
+        catch(Exception e) when(e is IOException or UnauthorizedAccessException) { }
+    }
     public BatteryHistory(string? path = null)
     {
         _path=path;
         if (path == null) return;
         try
         {
-            if (new FileInfo(path) is { Exists:true, Length:<500000 })
-                _points.AddRange((JsonSerializer.Deserialize<Point[]>(File.ReadAllText(path)) ?? Array.Empty<Point>())
-                    .Where(p=>p!=null && p.At<=DateTimeOffset.Now && p.At>DateTimeOffset.Now.AddDays(-7)).OrderBy(p=>p.At).TakeLast(720));
+            if (new FileInfo(path) is { Exists:true, Length:<8000000 })
+                _points.AddRange((JsonSerializer.Deserialize<Point[]>(File.ReadAllBytes(path)) ?? Array.Empty<Point>())
+                    .Where(p=>p!=null && p.At<=DateTimeOffset.Now && p.At>DateTimeOffset.Now.AddDays(-14)).OrderBy(p=>p.At).TakeLast(24000));
         }
         catch(Exception e) when(e is IOException or JsonException or UnauthorizedAccessException) { }
     }
@@ -26,22 +39,23 @@ public sealed class BatteryHistory
             || (r.LeftBattery ?? r.RightBattery ?? r.CaseBattery) is null) return false;
         var exact = r.BatteryResolutionPercent==1;
         var p = new Point(r.ReceivedAt,r.LeftBattery,r.RightBattery,r.CaseBattery,
-            exact && !r.LeftCharging && r.LeftInCase==false, exact && !r.RightCharging && r.RightInCase==false);
+            exact && !r.LeftCharging && r.LeftInCase==false, exact && !r.RightCharging && r.RightInCase==false,
+            r.LeftInCase==true || r.LeftCharging ? false : r.LeftInEar,
+            r.RightInCase==true || r.RightCharging ? false : r.RightInEar);
         if (_points.LastOrDefault() is { } last && (p.At<=last.At ||
-            (p.At-last.At).TotalMinutes<1 && p.LDrain==last.LDrain && p.RDrain==last.RDrain && p.Case==last.Case)) return false;
-        _points.Add(p);
-        _points.RemoveAll(v=>v.At<now.AddDays(-7));
-        if (_points.Count>720) _points.RemoveRange(0,_points.Count-720);
-        if (_path!=null && now-_saved>=TimeSpan.FromMinutes(2))
+            (p.At-last.At).TotalMinutes<1 && p.LDrain==last.LDrain && p.RDrain==last.RDrain && p.Case==last.Case && p.LWorn==last.LWorn && p.RWorn==last.RWorn)) return false;
+        if(_points.Count>0 && p.At-_points[^1].At<TimeSpan.FromSeconds(4))
         {
-            _saved=now;
-            try
-            {
-                File.WriteAllText(_path+".tmp",JsonSerializer.Serialize(_points));
-                File.Move(_path+".tmp",_path,true);
-            }
-            catch(Exception e) when(e is IOException or UnauthorizedAccessException) { }
+            if(_points.Count>1 && p.At-_points[^2].At<TimeSpan.FromSeconds(30)) _points.RemoveAt(_points.Count-1);
         }
+        _points.Add(p);
+        int skip=0;
+        var first=now.AddDays(-14);
+        while(skip<_points.Count && _points[skip].At<first) skip++;
+        skip=Math.Max(skip,_points.Count-24000);
+        if(skip>0) _points.RemoveRange(0,skip);
+        _dirty=true;
+        if (_path!=null && now-_saved>=TimeSpan.FromMinutes(3)) { Flush(); _saved=now; }
         return true;
     }
     public int? Minutes(bool left)
@@ -50,8 +64,9 @@ public sealed class BatteryHistory
         int? Level(Point p)=>left?p.Left:p.Right;
         if (Level(current) is not int end) return null;
         var first=current;
-        foreach(var p in Enumerable.Reverse(_points))
+        for(int i=_points.Count-1;i>=0;i--)
         {
+            var p=_points[i];
             if (!(left?p.LDrain:p.RDrain) || Level(p) is not int n || n < Level(first)
                 || (first.At-p.At).TotalMinutes>3 || (current.At-p.At).TotalMinutes>90) break;
             first=p;

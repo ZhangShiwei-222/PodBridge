@@ -9,7 +9,7 @@ public partial class LowBatteryWindow : Window
 {
     private readonly DispatcherTimer _timeout = new() { Interval = TimeSpan.FromSeconds(12) };
     public bool IsPreview { get; }
-    public LowBatteryWindow(string device, string levels, bool preview, bool bottom, int severity = 1)
+    public LowBatteryWindow(string device, string levels, bool preview, bool bottom, int severity = 1, Protocol.ChargeNotice? notice = null)
     {
         InitializeComponent();
         IsPreview = preview;
@@ -18,6 +18,15 @@ public partial class LowBatteryWindow : Window
         if (preview || severity < 3) Levels.Foreground = severity == 2 ? System.Windows.Media.Brushes.Orange : System.Windows.Media.Brushes.WhiteSmoke;
         Levels.Text = levels;
         Detail.Text = preview ? "示例电量，仅用于测试提醒。" : device + " · 请及时充电";
+        if (notice!=null)
+        {
+            Title="PodBridge · "+notice.Title;
+            Heading.Text=notice.Title+(preview?" · 测试":"");
+            Detail.Text=preview?"示例电量，仅用于测试提醒。":device;
+            var accent=notice.Warning?System.Windows.Media.Brushes.Orange:System.Windows.Media.Brushes.MediumAquamarine;
+            BatteryShell.BorderBrush=BatteryLevel.Background=BatteryTip.Background=accent;
+            BatteryLevel.Width=notice.Warning?8:20;
+        }
         var area = SystemParameters.WorkArea;
         Width = Math.Min(Width, area.Width - 32);
         Left = area.Right - Width - 16;

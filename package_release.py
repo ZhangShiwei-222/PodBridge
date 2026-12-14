@@ -13,7 +13,7 @@ DIST = ROOT / 'dist'
 STAMP = datetime.now().strftime('%Y%m%d')
 source = set()
 for pattern in ('*.cs', '*.xaml', '*.csproj', '*.md', 'LICENSE', '.gitignore', 'package_release.py'):
-    source.update(ROOT.glob(pattern))
+    source.update(path for path in ROOT.glob(pattern) if not path.name.endswith("_wpftmp.csproj"))
 for directory in ('Protocol', 'Services', 'Views', 'Tests', 'driver-build/OpenAapTransport', 'driver-build/include'):
     for path in (ROOT / directory).rglob('*'):
         if path.is_file() and not {'bin', 'obj'}.intersection(path.relative_to(ROOT).parts):

@@ -13,10 +13,10 @@
                 <ColumnDefinition Width="28"/>
             </Grid.ColumnDefinitions>
             <Grid Width="32" Height="18" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,4,0,0">
-                <Border Width="28" HorizontalAlignment="Left" BorderThickness="2" BorderBrush="#FF8179" CornerRadius="4">
-                    <Border Width="5" Margin="2" HorizontalAlignment="Left" Background="#FF8179" CornerRadius="1"/>
+                <Border x:Name="BatteryShell" Width="28" HorizontalAlignment="Left" BorderThickness="2" BorderBrush="#FF8179" CornerRadius="4">
+                    <Border x:Name="BatteryLevel" Width="5" Margin="2" HorizontalAlignment="Left" Background="#FF8179" CornerRadius="1"/>
                 </Border>
-                <Border Width="2" Height="7" HorizontalAlignment="Right" Background="#FF8179" CornerRadius="1"/>
+                <Border x:Name="BatteryTip" Width="2" Height="7" HorizontalAlignment="Right" Background="#FF8179" CornerRadius="1"/>
             </Grid>
             <StackPanel Grid.Column="1">
                 <TextBlock x:Name="Heading" Foreground="White" FontWeight="SemiBold" FontSize="16"/>
@@ -26,7 +26,7 @@
                            TextTrimming="CharacterEllipsis"/>
             </StackPanel>
             <Button Grid.Column="2" Width="28" Height="28" VerticalAlignment="Top" Focusable="False"
-                    AutomationProperties.Name="关闭低电量提醒" Click="Dismiss">
+                    AutomationProperties.Name="关闭电量提醒" Click="Dismiss">
                 <Button.Template>
                     <ControlTemplate TargetType="Button">
                         <Border x:Name="Hit" Background="Transparent" CornerRadius="14">

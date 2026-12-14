@@ -10,6 +10,8 @@ void Check(bool condition, string message)
     if (!condition) throw new InvalidOperationException("FAILED: " + message);
     passed++;
 }
+UpgradeCases.Run(Check);
+ChargeCases.Run(Check);
 DecoderCases.Run(Check);
 AutomationCases.Run(Check);
 EarVolumeCases.Run(Check);

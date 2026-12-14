@@ -27,6 +27,8 @@ public sealed class UserSettings
     public string EarDetectionMode { get; set; } = "Pause";
     public string EarRemovalTrigger { get; set; } = "EitherEar";
     public int LoweredVolume { get; set; } = 20;
+    public bool EarbudSaver { get; set; } = true;
+    public bool PauseWhileIdle { get; set; }
     public bool KeepAudioActive { get; set; }
     public bool DisableHandsFreeOnConnect { get; set; }
     public string AapMicrophoneMode { get; set; } = "auto";
@@ -41,6 +43,10 @@ public sealed class UserSettings
     public List<string> DisabledNotificationApps { get; set; } = new();
     public Dictionary<string, HeadphonePreferences> DeviceProfiles { get; set; } = new();
     public bool ShowPopup { get; set; } = true;
+    public bool CheckCharging { get; set; } = true;
+    public bool NotifyCharged { get; set; } = true;
+    public int ChargeTarget { get; set; } = 100;
+    public bool NotifyDrainDifference { get; set; } = true;
     public bool LowBatteryNotification { get; set; } = true;
     public bool TieredAlerts { get; set; } = true;
     public bool SkipChargingAlerts { get; set; } = true;
@@ -74,6 +80,7 @@ public sealed class SettingsStore
             if (!File.Exists(path)) return new UserSettings();
             var value = JsonSerializer.Deserialize<UserSettings>(File.ReadAllText(path)) ?? new UserSettings();
             value.RssiThreshold = Math.Clamp(value.RssiThreshold, -100, -35);
+            value.ChargeTarget = Math.Clamp(value.ChargeTarget,80,100);
             value.LowBatteryThreshold = Math.Clamp(value.LowBatteryThreshold, 5, 50);
             value.CaseBatteryThreshold = Math.Clamp(value.CaseBatteryThreshold, 5, 50);
             value.HotkeyText = string.IsNullOrWhiteSpace(value.HotkeyText) ? "Ctrl+Alt+P" : value.HotkeyText;
@@ -90,6 +97,8 @@ public sealed class SettingsStore
             value.SpeechVolume = Math.Clamp(value.SpeechVolume, 0, 100);
             value.DisabledNotificationApps ??= new();
             value.DeviceProfiles ??= new();
+            // Preserve explicit keep-alive choices across upgrades.
+            if (value.KeepAudioActive) value.EarbudSaver=false;
             value.AapMicrophoneMode = value.AapMicrophoneMode is "left" or "right" ? value.AapMicrophoneMode : "auto";
             value.AapTapLeft = Services.TapUserVerification.ValidAction(value.AapTapLeft) ? value.AapTapLeft : "next";
             value.AapTapRight = Services.TapUserVerification.ValidAction(value.AapTapRight) ? value.AapTapRight : "next";
