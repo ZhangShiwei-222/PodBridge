@@ -22,6 +22,7 @@ public sealed class OutputRoutingPolicy
     public OutputRouteDecision? Observe(AirPodsReading reading, bool identified, string headphoneEndpoint,
         string currentOutput, string alternate, DateTimeOffset now)
     {
+        reading = AudioSessionPolicy.Normalize(reading);
         TimeSpan age = now - reading.ReceivedAt;
         if (!identified || age > TimeSpan.FromSeconds(4) || age < TimeSpan.FromMilliseconds(-500)
             || reading.LeftInEar is null || reading.RightInEar is null || string.IsNullOrEmpty(headphoneEndpoint)

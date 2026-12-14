@@ -147,13 +147,13 @@ public partial class App : System.Windows.Application
                 }
                 _showRequest = new EventWaitHandle(false, EventResetMode.AutoReset, "Local\\PodBridge.Show.v1");
                 _showWait = ThreadPool.RegisterWaitForSingleObject(_showRequest, (_, _) => Dispatcher.BeginInvoke(new Action(() =>
-                { if (MainWindow is { } open) { open.Show(); open.WindowState = WindowState.Normal; open.Activate(); } })), null, Timeout.Infinite, false);
+                { if (MainWindow is PodBridge.MainWindow open) open.OpenControlCenter(); })), null, Timeout.Infinite, false);
             }
             try { if (!qa && Services.StartupRegistration.IsEnabled()) Services.StartupRegistration.SetEnabled(true); }
             catch (Exception error) { System.Diagnostics.Trace.WriteLine("Startup entry migration: " + error.GetType().Name); }
             var window = new MainWindow(qa, qa && e.Args.Contains("--qa-exit"), e.Args.Contains("--developer"), e.Args.Contains("--startup"));
             MainWindow = window;
-            window.Show();
+            window.StartApplication();
         }
         catch (Exception ex)
         {

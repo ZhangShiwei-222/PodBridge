@@ -15,6 +15,26 @@ public static class AudioEndpointControl
         var stereo = endpoints.Where(e => e.Active && e.FilterId.Contains(@"\\?\bthenum", StringComparison.OrdinalIgnoreCase)).ToArray();
         return stereo.Length == 1 ? stereo[0].Id : await FindRenderEndpointAsync(containerId);
     }
+    [ComImport, Guid("C02216F6-8C67-4B5B-9D00-D008E73E0064"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IAudioMeterInformation
+    {
+        [PreserveSig] int GetPeakValue(out float peak);
+    }
+    // Read only an instantaneous output level. No microphone, capture stream or audio data.
+    public static Task<bool> HasSignalAsync(string id) => CoreAudioNative.RunAsync(() =>
+    {
+        CoreAudioNative.IMMDevice? device = null;
+        object? meter = null;
+        try
+        {
+            device = CoreAudioNative.OpenActiveRender(id);
+            meter = CoreAudioNative.Activate(device, typeof(IAudioMeterInformation).GUID);
+            CoreAudioNative.Check(((IAudioMeterInformation)meter).GetPeakValue(out float peak));
+            return peak > 0.0001f;
+        }
+        finally { CoreAudioNative.Release(meter); CoreAudioNative.Release(device); }
+    });
+
     public static Task<EndpointVolumeSnapshot> ReadAsync(string endpointId) => CoreAudioNative.RunAsync(() =>
         WithVolume(endpointId, volume =>
         {

@@ -21,7 +21,7 @@ public partial class MainWindow
         else if (_settings.DeviceProfiles.Count > 0) new HeadphonePreferences().Apply(_settings);
         // First migration retains the existing user's global choices for their selected device.
         ResetEarPolicies();
-        foreach (string property in new[] { nameof(ConnectionMode), nameof(ConnectionHelp), nameof(AutoConnectOnRemoval), nameof(AutoEarDetection), nameof(AutoPlayOnConnect),
+        foreach (string property in new[] { nameof(ConnectionMode), nameof(ConnectionHelp), nameof(RestorePreviousOutput), nameof(AutoConnectOnRemoval), nameof(AutoEarDetection), nameof(AutoPlayOnConnect),
             nameof(AutoPauseOnDisconnect), nameof(UseConnectionVolume), nameof(ConnectionVolume), nameof(EarDetectionMode),
             nameof(EarRemovalTrigger), nameof(LoweredVolume), nameof(KeepAudioActive), nameof(DisableHandsFreeOnConnect), nameof(SwitchOutputOnRemoval), nameof(AlternateOutputId), nameof(AapMicrophone), nameof(AapTapLeft), nameof(AapTapRight) }) Changed(property);
     }
@@ -34,6 +34,7 @@ public partial class MainWindow
         _windows.CancelSpeech(); ++_voiceGeneration; _voiceBaselineReady = false;
         foreach (string app in _settings.DisabledNotificationApps) _windows.SetNotificationAppEnabled(app, true);
         _settings = new UserSettings { SelectedDeviceId = SelectedDevice?.Id };
+        _shell?.SetPause(null); ClearAudioSession();
         _hotkeyText = _settings.HotkeyText;
         ResetEarPolicies(); _ = _keepAlive.StopAsync(); ApplySpeechOptions();
         HotkeyRows.Clear(); InitializeHotkeys(); ApplyAllHotkeys(); ApplyTheme();
@@ -66,7 +67,7 @@ public partial class MainWindow
     public string? AlternateOutputId { get => _settings.AlternateOutputId; set { if (_refreshingAudio || string.IsNullOrEmpty(value)) return; _settings.AlternateOutputId = value; _outputRouting.Reset(); Changed(); SaveSettings(); } }
     private async Task RouteOnRemovalAsync()
     {
-        if (!SwitchOutputOnRemoval || SelectedDevice is not { IsConnected: true, ContainerId: not null } selected
+        if (AutoSuspended || !SwitchOutputOnRemoval || SelectedDevice is not { IsConnected: true, ContainerId: not null } selected
             || CurrentReading is not { } reading || !Bound || !Fresh || string.IsNullOrEmpty(AlternateOutputId))
         { _outputRouting.Reset(); return; }
         long context = _contextGeneration;
@@ -98,7 +99,7 @@ public partial class MainWindow
     private DateTimeOffset _ownedMediaAt;
     private DateTimeOffset _keepAliveRetryAt;
     public Choice[] EarModeChoices { get; } = { new("Pause", "暂停 / 恢复播放"), new("Volume", "降低 / 恢复音量"), new("Both", "暂停播放并降低音量") };
-    public Choice[] EarTriggerChoices { get; } = { new("EitherEar", "摘下一只耳机"), new("BothEars", "摘下两只耳机") };
+    public Choice[] EarTriggerChoices { get; } = { new("EitherEar", "摘下一只耳机"), new("BothEars", "摘下最后一只耳机") };
     public string EarDetectionMode { get => _settings.EarDetectionMode; set { _settings.EarDetectionMode = value; ResetEarPolicies(); Changed(); SaveSettings(); } }
     public string EarRemovalTrigger { get => _settings.EarRemovalTrigger; set { _settings.EarRemovalTrigger = value; ResetEarPolicies(); Changed(); SaveSettings(); } }
     public int LoweredVolume { get => _settings.LoweredVolume; set { _settings.LoweredVolume = Math.Clamp(value, 0, 100); ResetEarPolicies(); Changed(); SaveSettings(); } }
@@ -114,11 +115,11 @@ public partial class MainWindow
         _earVolume.Enabled = AutoEarDetection && EarDetectionMode is "Volume" or "Both";
         _earVolume.LoweredVolume = LoweredVolume / 100d;
     }
-    private async Task InitializeFeaturesAsync()
+    private bool _voicesRequested;
+    private async Task LoadVoicesAsync()
     {
-        if (TransientAapRunner.BlockReason() is { } blocked) AapConfigurationStatus = blocked;
-        else if (!_qa && TransientAapRunner.FindToolkit() is null) AapConfigurationStatus = "此目录没有完整的本机 AAP 工具或受保护配对记录，硬件配置不可用；日常电量和摘戴不受影响。";
-        ResetEarPolicies();
+        if (_voicesRequested || _exit) return;
+        _voicesRequested = true;
         try
         {
             var voices = await Task.Run(_windows.GetInstalledVoices).WaitAsync(TimeSpan.FromSeconds(3), _lifetime.Token);
@@ -130,11 +131,23 @@ public partial class MainWindow
         if (_exit) return;
         Changed(nameof(SpeechVoiceId));
         ApplySpeechOptions();
+    }
+    private Task InitializeFeaturesAsync()
+    {
+        if (TransientAapRunner.BlockReason() is { } blocked) AapConfigurationStatus = blocked;
+        else if (!_qa && TransientAapRunner.FindToolkit() is null) AapConfigurationStatus = "此目录没有完整的本机 AAP 工具或受保护配对记录，硬件配置不可用；日常电量和摘戴不受影响。";
+        ResetEarPolicies();
+        if (_controlCenterReady || VoiceOver) _ = LoadVoicesAsync();
+        ApplySpeechOptions();
         foreach (string id in _settings.DisabledNotificationApps) _windows.SetNotificationAppEnabled(id, false);
         _streaming.StatusChanged += status => Ui(() => { _streamStatus = status; Changed(nameof(StreamStatus)); });
         if (VoiceOver && _windows.HasNotificationAccess()) SeedNotificationsAsync(++_voiceGeneration);
         else _settings.VoiceOver = false;
         Changed(nameof(VoiceOver)); Changed(nameof(NotificationAccessStatus));
+        _shell?.SetActionHandler("pause15", () => PauseAuto(15));
+        _shell?.SetActionHandler("pause60", () => PauseAuto(60));
+        _shell?.SetActionHandler("resume-auto", () => PauseAuto(0));
+        _shell?.SetPause(_settings.PauseConnectUntil);
         _shell?.SetActionHandler("connect", () => _ = ManualConnectAsync());
         _shell?.SetActionHandler("disconnect", () => _ = DisconnectSelectedAsync());
         _shell?.SetActionHandler("output", ShowSoundOutputs);
@@ -145,6 +158,7 @@ public partial class MainWindow
         _shell?.SetActionHandler("bluetooth-on", () => _ = ManageRadioAsync("on"));
         _shell?.SetActionHandler("bluetooth-off", () => _ = ManageRadioAsync("off"));
         _shell?.SetActionHandler("bluetooth-toggle", () => _ = ManageRadioAsync("toggle"));
+        return Task.CompletedTask;
     }
     private async Task ApplyEarVolumeAsync(AirPodsReading reading, PairedDevice selected, string? container,
         string session, long context)
@@ -193,6 +207,7 @@ public partial class MainWindow
     {
         var selected = SelectedDevice;
         if (selected?.ContainerId is null || _qa) return;
+        ClearAudioSession();
         _manualDisconnect = true; _disconnectSawClosed = false; _autoOutputApplied = false;
         _connectionCancellation?.Cancel(); ResetEarPolicies(); _windows.CancelSpeech();
         await _keepAlive.StopAsync();

@@ -33,8 +33,10 @@ public sealed class DesktopShell : IDisposable
 
     public DesktopShell(Window owner, Action show, Action preview, Action exit, Action? hotkey = null)
     {
-        _handle = new WindowInteropHelper(owner).Handle;
-        _source = HwndSource.FromHwnd(_handle);
+        // A message-only window keeps hotkeys independent of the deferred control center.
+        _source = new HwndSource(new HwndSourceParameters("PodBridge.Hotkeys")
+        { ParentWindow = new IntPtr(-3), WindowStyle = 0, Width = 0, Height = 0 });
+        _handle = _source.Handle;
         _source.AddHook(Hook);
         _actions["show"] = show;
         _actions["popup"] = preview;
@@ -45,6 +47,9 @@ public sealed class DesktopShell : IDisposable
         AddMenu(menu, "popup", "显示电量弹窗");
         AddMenu(menu, "connect", "连接耳机");
         AddMenu(menu, "disconnect", "断开耳机");
+        AddMenu(menu, "pause15", "暂停自动连接 15 分钟");
+        AddMenu(menu, "pause60", "暂停自动连接 1 小时");
+        AddMenu(menu, "resume-auto", "恢复自动连接");
         AddMenu(menu, "output", "声音输出与音量");
         AddMenu(menu, "skip-speech", "跳过通知朗读");
         menu.Items.Add(new Forms.ToolStripSeparator());
@@ -60,6 +65,12 @@ public sealed class DesktopShell : IDisposable
         UpdateBattery(null);
     }
 
+    public void SetPause(DateTimeOffset? until)
+    {
+        var item = _actionItems["resume-auto"];
+        item.Visible = until.HasValue;
+        item.Text = until.HasValue ? $"恢复自动连接（已暂停至 {until.Value.LocalDateTime:HH:mm}）" : "恢复自动连接";
+    }
     private void AddMenu(Forms.ContextMenuStrip menu, string action, string label)
     {
         var item = new Forms.ToolStripMenuItem(label) { Enabled = _actions.ContainsKey(action) };
@@ -195,6 +206,8 @@ public sealed class DesktopShell : IDisposable
     public void UpdateBattery(int? left, int? right, int? caseBattery, string? deviceName = null, bool charging = false, bool caseCharging = false)
     {
         if (_disposed) return;
+        if (_lastIconKey!=null && _left==left && _right==right && _case==caseBattery && _deviceName==deviceName
+            && _charging==charging && _caseCharging==caseCharging) return;
         _left = ValidPercent(left); _right = ValidPercent(right); _case = ValidPercent(caseBattery);
         _deviceName = string.IsNullOrWhiteSpace(deviceName) ? "PodBridge" : deviceName;
         _charging = charging; _caseCharging = caseCharging;
@@ -245,7 +258,7 @@ public sealed class DesktopShell : IDisposable
         if (_disposed) return; _disposed = true;
         foreach (var registration in _registrations.Values) UnregisterHotKey(_handle, registration.Id);
         _registrations.Clear(); _actions.Clear();
-        _source.RemoveHook(Hook);
+        _source.RemoveHook(Hook); _source.Dispose();
         _tray.Visible = false; _tray.ContextMenuStrip?.Dispose(); _tray.Dispose(); _icon?.Dispose(); _icon = null;
     }
     [DllImport("user32.dll", SetLastError = true)] private static extern bool RegisterHotKey(IntPtr hWnd, int id, uint modifiers, uint key);

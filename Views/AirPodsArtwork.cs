@@ -14,7 +14,7 @@ public sealed class AirPodsArtwork : FrameworkElement
     private static void CustomImageChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args)
     {
         var art = (AirPodsArtwork)sender;
-        art._player?.Close(); art._player = null; art._opened = false;
+        art.ReleaseMedia();
         if (art.IsLoaded && args.NewValue is null) art.LoadMedia();
     }
     private MediaPlayer? _player;
@@ -27,8 +27,15 @@ public sealed class AirPodsArtwork : FrameworkElement
     public AirPodsArtwork()
     {
         Loaded += (_, _) => LoadMedia();
-        Unloaded += (_, _) => { _player?.Close(); _player = null; _opened = false; };
-        IsVisibleChanged += (_, _) => { if (!IsVisible) _player?.Pause(); else if (_open && _animate) { LoadMedia(); _player?.Play(); } };
+        Unloaded += (_, _) => ReleaseMedia();
+        IsVisibleChanged += (_, _) => { if (!IsVisible) ReleaseMedia(); else if (IsLoaded) LoadMedia(); };
+    }
+    private void ReleaseMedia()
+    {
+        var player = _player;
+        _player = null; _opened = false; _poster = null;
+        player?.Close();
+        InvalidateVisual();
     }
     private void LoadMedia()
     {
@@ -43,15 +50,17 @@ public sealed class AirPodsArtwork : FrameworkElement
         // visible animated popup, so a hidden settings window does not retain it.
         if (!_animate || !IsVisible || !File.Exists(Asset("loop.mp4"))) { InvalidateVisual(); return; }
         _player = new MediaPlayer { Volume = 0, IsMuted = true, ScrubbingEnabled = true };
+        var current = _player;
         _player.MediaOpened += (_, _) =>
         {
+            if (_player != current) return;
             _opened = true; InvalidateVisual();
             if (_open && _animate && IsVisible) _player?.Play(); else { if (_player is not null) _player.Position = TimeSpan.FromSeconds(.05); _player?.Pause(); }
         };
-        _player.MediaFailed += (_, _) => { _opened = false; InvalidateVisual(); };
+        _player.MediaFailed += (_, _) => { if (_player != current) return; _opened = false; InvalidateVisual(); };
         _player.MediaEnded += (_, _) =>
         {
-            if (_player is null) return;
+            if (_player != current) return;
             if (_stage == "intro") { _stage = "loop"; _opened = false; _player.Open(new Uri(Asset("loop.mp4"))); }
             else _player.Position = TimeSpan.Zero;
             if (_open && _animate && IsVisible) _player.Play();

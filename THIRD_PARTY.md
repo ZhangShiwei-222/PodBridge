@@ -20,3 +20,7 @@
 `Assets/PodBridge.ico` 与 `Assets/PodBridge.png` 的应用图标使用同一官方包的产品 PNG，添加本项目底色并打包多个尺寸；生成入口为 `qa/app-icon`。素材来源和权利边界同上。
 
 `Services/Interop/BluetoothKs.cs` 的 COM 声明参考 chrispoulter/bluetooth-audio-switch，固定提交0e1407c265ceb4379768d7b67c861385e957a85f（MIT）；通知保留在 Services/Interop/BluetoothAudioSwitch-LICENSE.txt。
+
+## Windows 应用音频路由
+
+浏览器跟随默认输出使用 Windows 内部音频策略接口。接口布局参照 [EarTrumpet 的 Windows 11 定义](https://github.com/File-New-Project/EarTrumpet/blob/master/EarTrumpet/Interop/MMDeviceAPI/IAudioPolicyConfigFactoryVariantFor21H2.cs) 和 [设备标识格式](https://github.com/File-New-Project/EarTrumpet/blob/master/EarTrumpet/DataModel/WindowsAudio/Internal/AudioPolicyConfigService.cs)。未打包 EarTrumpet 二进制文件。系统不支持时跳过该功能。

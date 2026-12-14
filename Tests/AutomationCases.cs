@@ -59,6 +59,14 @@ public static class AutomationCases
         policy.Reset();
         Eval(true, true, 90);
         check(Eval(false, true, 125) is null, "超过三十秒的佩戴基线不能触发暂停");
+        policy.Reset();
+        Eval(true,false,130);
+        check(Eval(false,true,131)==null,"单耳直接换边不中断播放");
+        check(Eval(false,false,132)=="pause","换边后摘下最后一只暂停");
+        policy.Reset();
+        var one = Reading(true,null,140) with { RightInCase=true };
+        policy.Evaluate(one,device,device,"app:a",true,one.ReceivedAt,true);
+        check(policy.Evaluate(one with {LeftInEar=false,ReceivedAt=one.ReceivedAt.AddSeconds(1)},device,device,"app:a",true,one.ReceivedAt.AddSeconds(1),true)=="pause","单耳在仓且入耳状态未知时另一只摘下能暂停");
         policy.Enabled = false;
         check(Eval(false, true, 46) is null, "关闭设置立即终止自动控制");
     }

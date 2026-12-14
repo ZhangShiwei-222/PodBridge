@@ -8,7 +8,7 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("PodBridge 安装程序")]
 [assembly: AssemblyProduct("PodBridge")]
-[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.3.0.0")]
 
 internal static class Setup
 {
@@ -68,7 +68,7 @@ internal static class Setup
                 return 0;
             }
             Application.EnableVisualStyles();
-            using (var form=new Form { Text="PodBridge 1.0.0", ClientSize=new System.Drawing.Size(510,218),
+            using (var form=new Form { Text="PodBridge 1.3.0", ClientSize=new System.Drawing.Size(510,218),
                 StartPosition=FormStartPosition.CenterScreen,FormBorderStyle=FormBorderStyle.FixedDialog,
                 MaximizeBox=false,Font=new System.Drawing.Font("Microsoft YaHei UI",9) })
             {

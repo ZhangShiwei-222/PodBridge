@@ -42,6 +42,7 @@ public sealed class AutomationPolicy
     public string? Evaluate(AirPodsReading reading, string selectedContainerId, string? defaultContainerId,
         string currentSessionId, bool isPlaying, DateTimeOffset now, bool readingMatchesSelectedDevice = false)
     {
+        reading = AudioSessionPolicy.Normalize(reading);
         TimeSpan age = now - reading.ReceivedAt;
         bool validIdentity = Guid.TryParse(selectedContainerId, out var selected) && selected != Guid.Empty
             && Guid.TryParse(defaultContainerId, out var output) && output == selected;
@@ -81,7 +82,7 @@ public sealed class AutomationPolicy
         if (bothOut) _bothOutSince ??= reading.ReceivedAt; else _bothOutSince = null;
         bool? previous = _previousReady; _previousReady = ready;
         int previousMask = _previousMask ?? mask; _previousMask = mask;
-        bool removed = RemovalTrigger == EarRemovalTrigger.BothEars ? previous == true && !ready : (previousMask & ~mask) != 0;
+        bool removed = RemovalTrigger == EarRemovalTrigger.BothEars ? previous == true && !ready : (previousMask & ~mask) != 0 && (mask & ~previousMask) == 0;
         bool inserted = RemovalTrigger == EarRemovalTrigger.BothEars ? previous == false && ready : (mask & ~previousMask) != 0;
         if (removed && isPlaying)
         { _pausedSession = null; _pendingPauseSession = currentSessionId; LastReason = "pause"; return "pause"; }

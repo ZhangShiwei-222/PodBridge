@@ -5,7 +5,10 @@ namespace PodBridge;
 
 public sealed class UserSettings
 {
+    public DateTimeOffset? PauseConnectUntil { get; set; }
     public bool CheckForUpdates { get; set; } = true;
+    public bool FollowBrowserAudio { get; set; } = true;
+    public bool RestorePreviousOutput { get; set; } = true;
     public bool SmartConnect { get; set; }
     public bool AutoConnectOnRemoval { get; set; } = true;
     public string Theme { get; set; } = "System";

@@ -185,9 +185,19 @@ public sealed class WindowsIntegration : IDisposable
         });
     }
 
-    public sealed record OutputResult(bool Applied, string Message);
+    public Task<string?> DefaultRenderIdAsync() => AudioAsync(() =>
+    {
+        IMMDeviceEnumerator? enumerator = null;
+        try
+        {
+            enumerator = (IMMDeviceEnumerator)CoreAudioNative.CreateEnumeratorObject();
+            return DefaultId(enumerator, 1);
+        }
+        finally { Release(enumerator); }
+    });
+    public sealed record OutputResult(bool Applied, string Message, bool Superseded = false);
     public async Task<string> SetDefaultOutputAsync(string id) => (await ApplyOutputAsync(id)).Message;
-    public async Task<OutputResult> ApplyOutputAsync(string id, CancellationToken token = default)
+    public async Task<OutputResult> ApplyOutputAsync(string id, CancellationToken token = default, string? expected = null, bool restoring = false)
     {
         if (string.IsNullOrWhiteSpace(id)) return new(false, "切换失败：请选择有效的音频输出设备。");
         try
@@ -208,6 +218,10 @@ public sealed class WindowsIntegration : IDisposable
                     string? oldConsole = DefaultId(enumerator, 0);
                     string? oldMedia = DefaultId(enumerator, 1);
                     token.ThrowIfCancellationRequested();
+                    if (oldConsole == id && oldMedia == id)
+                        return new(true, "已确认当前默认播放设备。");
+                    if (expected != null && !Protocol.AudioSessionPolicy.CanChange(oldConsole, oldMedia, expected, id, restoring))
+                        return new(false, "声音输出已改变，保留当前选择。", true);
                     policy = (IPolicyConfig)new PolicyConfigClient();
                     Check(policy.SetDefaultEndpoint(id, 0));
                     try { Check(policy.SetDefaultEndpoint(id, 1)); }

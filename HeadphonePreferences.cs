@@ -3,6 +3,7 @@ namespace PodBridge;
 /// <summary>Device-specific preferences, keyed by paired classic address, never an ephemeral BLE address.</summary>
 public sealed class HeadphonePreferences
 {
+    public bool RestorePreviousOutput { get; set; } = true;
     public bool SmartConnect { get; set; }
     public bool AutoConnect { get; set; } = true;
     public bool EarDetection { get; set; }
@@ -23,6 +24,7 @@ public sealed class HeadphonePreferences
     public string? AlternateOutputId { get; set; }
     public static HeadphonePreferences Capture(UserSettings settings) => new()
     {
+        RestorePreviousOutput = settings.RestorePreviousOutput,
         SmartConnect = settings.SmartConnect, AutoConnect = settings.AutoConnectOnRemoval, EarDetection = settings.AutoEarDetection,
         PlayOnConnect = settings.AutoPlayOnConnect, PauseOnDisconnect = settings.AutoPauseOnDisconnect,
         UseConnectionVolume = settings.UseConnectionVolume, ConnectionVolume = settings.ConnectionVolume,
@@ -35,6 +37,7 @@ public sealed class HeadphonePreferences
     };
     public void Apply(UserSettings settings)
     {
+        settings.RestorePreviousOutput = RestorePreviousOutput;
         settings.SmartConnect = SmartConnect; settings.AutoConnectOnRemoval = AutoConnect; settings.AutoEarDetection = EarDetection;
         settings.AutoPlayOnConnect = PlayOnConnect; settings.AutoPauseOnDisconnect = PauseOnDisconnect;
         settings.UseConnectionVolume = UseConnectionVolume; settings.ConnectionVolume = Math.Clamp(ConnectionVolume, 0, 100);

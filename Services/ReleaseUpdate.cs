@@ -9,7 +9,7 @@ public sealed record ReleaseUpdate(Version Version, Uri Download, string Sha256,
 {
     private const string Repository = "ZhangShiwei-222/PodBridge";
     private static readonly HttpClient Client = new() { Timeout=TimeSpan.FromMinutes(5), MaxResponseContentBufferSize=1024*1024 };
-    static ReleaseUpdate() { Client.DefaultRequestHeaders.UserAgent.ParseAdd("PodBridge/1.0"); }
+    static ReleaseUpdate() { Client.DefaultRequestHeaders.UserAgent.ParseAdd("PodBridge/" + typeof(ReleaseUpdate).Assembly.GetName().Version!.ToString(3)); }
     public static ReleaseUpdate? Parse(string json, Version current)
     {
         using var document=JsonDocument.Parse(json);

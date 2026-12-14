@@ -353,7 +353,9 @@
                                     <TextBlock Text="连接偏好" VerticalAlignment="Center" FontWeight="SemiBold"/>
                                 </DockPanel>
                                 <TextBlock Text="{Binding ConnectionHelp}" Style="{StaticResource Description}"/>
-                                <TextBlock Text="每副耳机单独保存连接偏好和入耳设置。" Style="{StaticResource Description}"/>
+                                <CheckBox Margin="0,10,0,2" Content="双耳放回盒内后恢复之前的声音输出" IsChecked="{Binding RestorePreviousOutput}"/>
+                                <CheckBox Margin="0,5,0,2" Content="浏览器仍在外放时，尝试切到耳机" IsChecked="{Binding FollowBrowserAudio}"/>
+                                <TextBlock Text="手动切换输出后保留你的选择。右键托盘图标可暂停自动连接。" Style="{StaticResource Description}"/>
                             </StackPanel>
                         </Border>
                         <Border Style="{StaticResource SettingCard}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><StackPanel><TextBlock Text="自动入耳检测"/><TextBlock Text="读取入耳状态；摘下暂停，戴上恢复播放。" Style="{StaticResource Description}"/></StackPanel><CheckBox Grid.Column="1" Style="{StaticResource Toggle}" IsChecked="{Binding AutoEarDetection}" AutomationProperties.Name="自动入耳检测"/></Grid></Border>
