@@ -15,7 +15,7 @@ public static class BundledContent
     {
         if (!Allowed.Contains(relative)) throw new ArgumentException("未知的内置资源。", nameof(relative));
         string loose = Path.Combine(AppContext.BaseDirectory, relative.Replace('/', Path.DirectorySeparatorChar));
-        if (File.Exists(loose)) return loose;
+        if (relative != "GUIDE.md" && File.Exists(loose)) return loose;
         return Cache.GetOrAdd(relative, key => new Lazy<string>(() => Extract(key))).Value;
     }
     private static string Extract(string relative)

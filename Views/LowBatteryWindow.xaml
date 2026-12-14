@@ -1,0 +1,44 @@
+<Window x:Class="PodBridge.Views.LowBatteryWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="PodBridge · 低电量提醒" Width="368" SizeToContent="Height"
+        WindowStyle="None" ResizeMode="NoResize" AllowsTransparency="True"
+        Background="Transparent" ShowInTaskbar="False" ShowActivated="False"
+        Topmost="True" UseLayoutRounding="True" FontFamily="Segoe UI, Microsoft YaHei UI">
+    <Border CornerRadius="16" Background="#191A1E" BorderBrush="#46474C" BorderThickness="1" Padding="18,15,12,17">
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="46"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="28"/>
+            </Grid.ColumnDefinitions>
+            <Grid Width="32" Height="18" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,4,0,0">
+                <Border Width="28" HorizontalAlignment="Left" BorderThickness="2" BorderBrush="#FF8179" CornerRadius="4">
+                    <Border Width="5" Margin="2" HorizontalAlignment="Left" Background="#FF8179" CornerRadius="1"/>
+                </Border>
+                <Border Width="2" Height="7" HorizontalAlignment="Right" Background="#FF8179" CornerRadius="1"/>
+            </Grid>
+            <StackPanel Grid.Column="1">
+                <TextBlock x:Name="Heading" Foreground="White" FontWeight="SemiBold" FontSize="16"/>
+                <TextBlock x:Name="Levels" Foreground="#FF958C" FontSize="16" FontWeight="SemiBold"
+                           TextWrapping="Wrap" Margin="0,6,0,0"/>
+                <TextBlock x:Name="Detail" Foreground="#CFD0D5" FontSize="13" Margin="0,5,0,0"
+                           TextTrimming="CharacterEllipsis"/>
+            </StackPanel>
+            <Button Grid.Column="2" Width="28" Height="28" VerticalAlignment="Top" Focusable="False"
+                    AutomationProperties.Name="关闭低电量提醒" Click="Dismiss">
+                <Button.Template>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Hit" Background="Transparent" CornerRadius="14">
+                            <Path Stroke="#DFE0E4" StrokeThickness="1.5" HorizontalAlignment="Center"
+                                  VerticalAlignment="Center" Data="M0,0 L10,10 M10,0 L0,10"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Hit" Property="Background" Value="#404146"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Button.Template>
+            </Button>
+        </Grid>
+    </Border>
+</Window>

@@ -21,7 +21,8 @@ public static class TrayIconRenderer
         g.SmoothingMode = SmoothingMode.AntiAlias;
         int? percent = DesktopShell.SelectBattery(display, left, right, caseBattery);
         Color BatteryColor(int? level) => charging ? Color.FromArgb(normal.A, 45, 183, 106)
-            : level <= lowThreshold ? Color.FromArgb(normal.A, 230, 80, 70) : normal;
+            : (display == TrayBatteryDisplay.Case ? level < lowThreshold : level <= lowThreshold)
+                ? Color.FromArgb(normal.A, 230, 80, 70) : normal;
         using var brush = new SolidBrush(BatteryColor(percent));
         if (display is TrayBatteryDisplay.Graphic or TrayBatteryDisplay.Split)
         {

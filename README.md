@@ -1,14 +1,21 @@
 # PodBridge
 
-Windows 上的 AirPods 助手。当前版本 **0.4.9**，主要以 AirPods 2 完成本机验证。
+Windows 上的 AirPods 助手。当前版本 **1.0.0**，主要以 AirPods 2 完成本机验证。
 
 ## 下载与运行
 
-从 [Releases](https://github.com/ZhangShiwei-222/PodBridge/releases) 下载 `PodBridge-0.4.9-win-x64.exe`，双击运行。单文件内置 .NET/WPF 运行库、动画与使用指南，适用于 Windows 10/11 x64。
+从 [Releases](https://github.com/ZhangShiwei-222/PodBridge/releases) 下载 `PodBridge-1.0.0-win-x64.exe`，双击运行。单文件内置 .NET/WPF 运行库、动画与使用指南，适用于 Windows 10/11 x64。
 
 主窗口左下角可直接切换“开机自启动”，与首选项中的同名开关同步。关闭主窗口后继续在托盘运行。同一时间只运行一个实例。
 
+安装版请下载 [PodBridge-1.0.0-Setup-x64.exe](https://github.com/ZhangShiwei-222/PodBridge/releases/download/v1.0.0/PodBridge-1.0.0-Setup-x64.exe)。升级时先退出旧程序，选原安装目录。应用和安装包未做代码签名，可核对发布页提供的 SHA-256。更多改动见 [更新记录](CHANGELOG.md)。
+
 ## 已实现
+
+- 单击托盘打开快捷控制，可直接切换声音输出、调整音量和入耳检测。
+- 每副耳机可独立选择电脑优先、智能连接或手动连接。智能模式连续失败三次后暂停后台请求。
+- 低电量分级提醒、充电仓单独提醒和最近电量。预计续航需要连续放电样本。
+- 支持与诊断页面可检查正式版本，下载并验证安装包，手动完成安装。
 
 - 电量托盘、左右耳与充电盒电量、主题和弹窗设置。
 - 开盖弹窗、自动尝试连接、音频输出切换及合盖收起；AirPods 2 已完成实机测试。
@@ -36,7 +43,7 @@ Windows 上的 AirPods 助手。当前版本 **0.4.9**，主要以 AirPods 2 完
 dotnet publish PodBridge.csproj -p:PublishProfile=SingleFile -p:Platform=x64
 ```
 
-产物位于 `dist/single-file/PodBridge.exe`。
+产物位于 dist/single-file/PodBridge.exe。构建安装程序时，将其复制为 dist/PodBridge-1.0.0-win-x64.exe，再运行 Installer/Build.ps1。
 
 策略与解码测试：
 

@@ -36,7 +36,7 @@ public sealed class AirPodsArtwork : FrameworkElement
         if (_player is not null) return;
         if (_poster is null && File.Exists(Asset("poster.png")))
         {
-            _poster = new BitmapImage(); _poster.BeginInit(); _poster.CacheOption = BitmapCacheOption.OnLoad;
+            _poster = new BitmapImage(); _poster.BeginInit(); _poster.DecodePixelWidth = 560; _poster.CacheOption = BitmapCacheOption.OnLoad;
             _poster.UriSource = new Uri(Asset("poster.png")); _poster.EndInit(); _poster.Freeze();
         }
         // Settings use the still poster. Create a video decoder only for a

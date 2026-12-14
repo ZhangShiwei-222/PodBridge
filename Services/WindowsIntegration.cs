@@ -185,12 +185,14 @@ public sealed class WindowsIntegration : IDisposable
         });
     }
 
-    public async Task<string> SetDefaultOutputAsync(string id)
+    public sealed record OutputResult(bool Applied, string Message);
+    public async Task<string> SetDefaultOutputAsync(string id) => (await ApplyOutputAsync(id)).Message;
+    public async Task<OutputResult> ApplyOutputAsync(string id, CancellationToken token = default)
     {
-        if (string.IsNullOrWhiteSpace(id)) return "切换失败：请选择有效的音频输出设备。";
+        if (string.IsNullOrWhiteSpace(id)) return new(false, "切换失败：请选择有效的音频输出设备。");
         try
         {
-            return await AudioAsync(() =>
+            return await AudioAsync<OutputResult>(() =>
             {
                 IMMDeviceEnumerator? enumerator = null;
                 IMMDevice? device = null;
@@ -200,11 +202,12 @@ public sealed class WindowsIntegration : IDisposable
                     enumerator = (IMMDeviceEnumerator)CoreAudioNative.CreateEnumeratorObject();
                     Check(enumerator.GetDevice(id, out device));
                     Check(device.GetState(out uint state));
-                    if (state != 1) return "切换失败：音频输出设备当前不可用。";
+                    if (state != 1) return new(false, "切换失败：音频输出设备当前不可用。");
                     // The selected id must be an active render endpoint, never a recording device.
-                    if (!IsActiveRender(enumerator, id)) return "切换失败：该设备不是有效的音频输出。";
+                    if (!IsActiveRender(enumerator, id)) return new(false, "切换失败：该设备不是有效的音频输出。");
                     string? oldConsole = DefaultId(enumerator, 0);
                     string? oldMedia = DefaultId(enumerator, 1);
+                    token.ThrowIfCancellationRequested();
                     policy = (IPolicyConfig)new PolicyConfigClient();
                     Check(policy.SetDefaultEndpoint(id, 0));
                     try { Check(policy.SetDefaultEndpoint(id, 1)); }
@@ -214,8 +217,8 @@ public sealed class WindowsIntegration : IDisposable
                         if (oldMedia is not null) policy.SetDefaultEndpoint(oldMedia, 1);
                         bool restored = string.Equals(DefaultId(enumerator, 0), oldConsole, StringComparison.OrdinalIgnoreCase)
                             && string.Equals(DefaultId(enumerator, 1), oldMedia, StringComparison.OrdinalIgnoreCase);
-                        return restored ? "切换失败：已恢复原默认设备。" + ex.Message
-                            : "切换未完整完成，恢复原默认设备也未通过核验，请检查 Windows 音频设置。" + ex.Message;
+                        return new(false, restored ? "切换失败：已恢复原默认设备。" + ex.Message
+                            : "切换未完整完成，恢复原默认设备也未通过核验，请检查 Windows 音频设置。" + ex.Message);
                     }
                     bool ok = string.Equals(DefaultId(enumerator, 0), id, StringComparison.OrdinalIgnoreCase)
                         && string.Equals(DefaultId(enumerator, 1), id, StringComparison.OrdinalIgnoreCase);
@@ -224,12 +227,12 @@ public sealed class WindowsIntegration : IDisposable
                         if (oldConsole is not null) policy.SetDefaultEndpoint(oldConsole, 0);
                         if (oldMedia is not null) policy.SetDefaultEndpoint(oldMedia, 1);
                     }
-                    return ok ? "切换成功：默认播放设备已更新。" : "切换失败：系统未确认默认设备变更，已尝试恢复原设置。";
+                    return new(ok, ok ? "切换成功：默认播放设备已更新。" : "切换失败：系统未确认默认设备变更，已尝试恢复原设置。");
                 }
                 finally { Release(policy); Release(device); Release(enumerator); }
             });
         }
-        catch (Exception ex) { return "切换失败：此 Windows 版本的音频策略接口不可用或操作被拒绝。" + ex.Message; }
+        catch (Exception ex) { return new(false, "切换失败：此 Windows 版本的音频策略接口不可用或操作被拒绝。" + ex.Message); }
     }
 
     public string? GetDefaultOutputContainerId()

@@ -20,12 +20,13 @@ public sealed class DesktopShell : IDisposable
     private Icon? _icon;
     private int _nextHotkeyId = 0x4F12;
     private bool _disposed;
+    private long _doubleClick;
     private string? _lastIconKey;
     private TrayBatteryDisplay _display = TrayBatteryDisplay.Average;
     private Color _color = Color.FromArgb(8, 126, 139);
     private int? _left, _right, _case;
     private string _deviceName = "PodBridge";
-    private bool _charging;
+    private bool _charging, _caseCharging;
     private bool _dimmed;
     private int _fontSize = 30, _lowThreshold = 20;
     private sealed record Registration(int Id, uint Modifiers, uint Key);
@@ -54,7 +55,8 @@ public sealed class DesktopShell : IDisposable
         menu.Items.Add(new Forms.ToolStripSeparator());
         AddMenu(menu, "exit", "退出 PodBridge");
         _tray = new Forms.NotifyIcon { Text = "PodBridge · 等待耳机信息", ContextMenuStrip = menu, Visible = true };
-        _tray.DoubleClick += (_, _) => Invoke("show");
+        _tray.MouseClick += (_, e) => { if (e.Button == Forms.MouseButtons.Left && Environment.TickCount64 - _doubleClick > 150) Invoke("quick"); };
+        _tray.DoubleClick += (_, _) => { _doubleClick = Environment.TickCount64; Invoke("show"); };
         UpdateBattery(null);
     }
 
@@ -190,12 +192,12 @@ public sealed class DesktopShell : IDisposable
         if (_disposed || _dimmed == dimmed) return;
         _dimmed = dimmed; RefreshTray();
     }
-    public void UpdateBattery(int? left, int? right, int? caseBattery, string? deviceName = null, bool charging = false)
+    public void UpdateBattery(int? left, int? right, int? caseBattery, string? deviceName = null, bool charging = false, bool caseCharging = false)
     {
         if (_disposed) return;
         _left = ValidPercent(left); _right = ValidPercent(right); _case = ValidPercent(caseBattery);
         _deviceName = string.IsNullOrWhiteSpace(deviceName) ? "PodBridge" : deviceName;
-        _charging = charging;
+        _charging = charging; _caseCharging = caseCharging;
         RefreshTray();
     }
     private static int? ValidPercent(int? value) => value is >= 0 and <= 100 ? value : null;
@@ -224,9 +226,10 @@ public sealed class DesktopShell : IDisposable
         if (_tray.Text != tooltip) _tray.Text = tooltip;
         int? percent = SelectBattery(_display, _left, _right, _case);
         Color color = Color.FromArgb(_dimmed ? 105 : 255, _color);
-        string key = $"{percent}:{_display}:{color.ToArgb()}:{_charging}:{_fontSize}:{_lowThreshold}:{_left}:{_right}";
+        bool charging = _display == TrayBatteryDisplay.Case ? _caseCharging : _charging;
+        string key = $"{percent}:{_display}:{color.ToArgb()}:{charging}:{_fontSize}:{_lowThreshold}:{_left}:{_right}";
         if (_lastIconKey == key) return;
-        Icon icon = TrayIconRenderer.CreateIcon(_display, _left, _right, _case, color, _charging,
+        Icon icon = TrayIconRenderer.CreateIcon(_display, _left, _right, _case, color, charging,
             _fontSize, _lowThreshold, Forms.SystemInformation.SmallIconSize);
         var previous = _icon; _icon = icon; _tray.Icon = icon; previous?.Dispose();
         _lastIconKey = key;

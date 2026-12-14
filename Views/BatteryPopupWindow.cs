@@ -28,6 +28,7 @@ public sealed class BatteryPopupWindow : Window
     private readonly PopupOptions _options;
     private readonly AirPodsArtwork _artwork;
     private readonly TextBlock _name, _source;
+    private readonly Border[] _bars = new Border[3];
     private readonly TextBlock[] _values = new TextBlock[3];
     private readonly DispatcherTimer _timer = new();
     private readonly TranslateTransform _slide = new();
@@ -59,20 +60,24 @@ public sealed class BatteryPopupWindow : Window
         _name = new TextBlock { FontSize = 20, FontWeight = FontWeights.SemiBold, Foreground = foreground,
             TextAlignment = TextAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
         stack.Children.Add(_name);
-        _artwork = new AirPodsArtwork { Width = 280, Height = 220, DarkTheme = dark, OpenProgress = _animate ? 0 : 1 };
+        _artwork = new AirPodsArtwork { Width = 280, Height = 196, Margin = new Thickness(0,12,0,12), DarkTheme = dark, OpenProgress = _animate ? 0 : 1 };
         stack.Children.Add(_artwork);
         var columns = new UniformGrid { Columns = 3, Margin = new Thickness(0, -3, 0, 0) };
         string[] labels = { "左耳", "右耳", "充电盒" };
         for (int i = 0; i < 3; i++)
         {
-            var column = new StackPanel();
+            var column = new StackPanel { Margin = new Thickness(2,0,2,0) };
             column.Children.Add(new TextBlock { Text = labels[i], FontSize = 12, TextAlignment = TextAlignment.Center, Foreground = secondary });
             _values[i] = new TextBlock { FontSize = 20, FontWeight = FontWeights.SemiBold, Foreground = foreground,
                 TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
-            column.Children.Add(_values[i]); columns.Children.Add(column);
+            column.Children.Add(_values[i]);
+            _bars[i] = new Border { Height=4, Width=0, HorizontalAlignment=HorizontalAlignment.Left, CornerRadius=new CornerRadius(2) };
+            column.Children.Add(new Border { Width=72, Height=4, CornerRadius=new CornerRadius(2), Background=Brushes.DimGray,
+                Margin=new Thickness(0,7,0,0), Child=_bars[i] });
+            columns.Children.Add(column);
         }
         stack.Children.Add(columns);
-        _source = new TextBlock { Foreground = secondary, FontSize = 10.5, TextAlignment = TextAlignment.Center,
+        _source = new TextBlock { Foreground = secondary, FontSize = 12, TextAlignment = TextAlignment.Center,
             TextWrapping = TextWrapping.Wrap, MaxHeight = 31, Margin = new Thickness(0, 15, 0, 0) };
         stack.Children.Add(_source);
         if (hasAction)
@@ -122,8 +127,7 @@ public sealed class BatteryPopupWindow : Window
         var border = new Border { CornerRadius = new CornerRadius(22), BorderThickness = new Thickness(1),
             BorderBrush = new SolidColorBrush(dark ? Color.FromRgb(66, 70, 77) : Color.FromRgb(211, 215, 221)),
             Background = new SolidColorBrush(Color.FromRgb(16, 16, 16)), Child = stack };
-        Content = new Viewbox { Child = new Grid { Width = 360, Height = cardHeight, Children = { border } }, Stretch = Stretch.Uniform };
-        RenderTransform = _slide;
+        Content = new Viewbox { RenderTransform = _slide, Child = new Grid { Width = 360, Height = cardHeight, Children = { border } }, Stretch = Stretch.Uniform };
         _timer.Interval = TimeSpan.FromSeconds(Math.Clamp(_options.DurationSeconds, 1, 60));
         _timer.Tick += (_, _) => Dismiss();
         SourceInitialized += (_, _) => MakeNonActivating();
@@ -133,7 +137,7 @@ public sealed class BatteryPopupWindow : Window
             if (_animate)
             {
                 BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(240)));
-                _slide.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(16, 0, TimeSpan.FromMilliseconds(360))
+                _slide.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(22, 0, TimeSpan.FromMilliseconds(280))
                     { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
             }
             _artwork.SetOpen(_lastCaseOpen ?? snapshot.CaseOpen, _animate);
@@ -152,12 +156,29 @@ public sealed class BatteryPopupWindow : Window
         _artwork.CustomImage = snapshot.Artwork;
         _name.Text = snapshot.DeviceName;
         _source.Text = (snapshot.IsPreview ? "预览 · " : "") + snapshot.Source;
-        _values[0].Text = snapshot.LeftText; _values[1].Text = snapshot.RightText; _values[2].Text = snapshot.CaseText;
+        SetLevel(0,snapshot.LeftText); SetLevel(1,snapshot.RightText); SetLevel(2,snapshot.CaseText);
         if (_lastCaseOpen != snapshot.CaseOpen)
         {
             _lastCaseOpen = snapshot.CaseOpen;
             if (IsLoaded) _artwork.SetOpen(snapshot.CaseOpen, _animate);
         }
+    }
+    private void SetLevel(int index, string text)
+    {
+        var label = _values[index];
+        if (label.Text == text) return;
+        label.Text = text;
+        bool cached = text.Contains("上次已知");
+        label.FontSize = cached ? 12 : 20;
+        label.Height = 32;
+        var bar = _bars[index];
+        int percent = text.IndexOf('%');
+        bool known = int.TryParse(text.AsSpan(0, Math.Max(percent,0)), out int value) && value is >= 0 and <= 100;
+        bar.Background = cached ? Brushes.Silver : value <= 20 && !text.Contains('⚡') ? Brushes.Salmon : Brushes.MediumSpringGreen;
+        double width = known ? value * .72 : 0;
+        if (_animate && IsVisible && known)
+            bar.BeginAnimation(WidthProperty, new DoubleAnimation(bar.Width, width, TimeSpan.FromMilliseconds(220)) { FillBehavior=FillBehavior.Stop });
+        bar.Width = width;
     }
     public void Dismiss()
     {

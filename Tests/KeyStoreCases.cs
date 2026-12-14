@@ -103,6 +103,15 @@ public static class KeyStoreCases
             check(store.TryLoad(deviceAddress, out var imported, out _) && imported is not null,
                 "Bounded private JSON import stores only the DPAPI-protected profile");
             imported?.Dispose();
+            var multi=new ProximityKeyStore(Path.Combine(root,"proximity-keys.bin"));
+            multi.Save(valid);
+            File.WriteAllText(input,Json(device:"00:11:22:33:44:56"));
+            multi.ImportAsync(input,deviceAddress+1).GetAwaiter().GetResult();
+            check(multi.TryLoad(deviceAddress,out var original,out _),"legacy target retained after second import");
+            original?.Dispose();
+            check(multi.TryLoad(deviceAddress+1,out var additional,out _),"second exact device available");
+            additional?.Dispose();
+            check(!multi.TryLoad(deviceAddress+2,out _,out _),"third device not inferred");
             File.WriteAllBytes(input, new byte[8193]);
             bool largeRejected = false;
             try { using var ignored = ProximityKeyStore.ReadJsonFileAsync(input).GetAwaiter().GetResult(); }

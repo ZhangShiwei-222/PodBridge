@@ -21,7 +21,7 @@ public partial class MainWindow
         else if (_settings.DeviceProfiles.Count > 0) new HeadphonePreferences().Apply(_settings);
         // First migration retains the existing user's global choices for their selected device.
         ResetEarPolicies();
-        foreach (string property in new[] { nameof(AutoConnectOnRemoval), nameof(AutoEarDetection), nameof(AutoPlayOnConnect),
+        foreach (string property in new[] { nameof(ConnectionMode), nameof(ConnectionHelp), nameof(AutoConnectOnRemoval), nameof(AutoEarDetection), nameof(AutoPlayOnConnect),
             nameof(AutoPauseOnDisconnect), nameof(UseConnectionVolume), nameof(ConnectionVolume), nameof(EarDetectionMode),
             nameof(EarRemovalTrigger), nameof(LoweredVolume), nameof(KeepAudioActive), nameof(DisableHandsFreeOnConnect), nameof(SwitchOutputOnRemoval), nameof(AlternateOutputId), nameof(AapMicrophone), nameof(AapTapLeft), nameof(AapTapRight) }) Changed(property);
     }
@@ -210,6 +210,21 @@ public partial class MainWindow
         }
         catch (Exception ex) { if (!_exit) ActivityText = "断开未完成：" + ex.Message; }
     }
+    private void ShowQuickPanel()
+    {
+        if (_qa || _exit) return;
+        if (_soundWindow?.IsVisible == true) { _soundWindow.Close(); return; }
+        _soundWindow = new SoundOutputWindow(_windows, IsDarkTheme(), this);
+        _soundWindow.Closed += (_, _) => _soundWindow = null;
+        _soundWindow.Show();
+    }
+    internal async Task<string> QuickConnectionAsync(bool disconnect)
+    {
+        if (_qa || _aapConfigurationBusy || _profileBusy) return "当前无法操作耳机。";
+        if (disconnect) await DisconnectSelectedAsync(); else await ManualConnectAsync();
+        return ActivityText;
+    }
+    internal void OpenControlCenter() => ShowWindow();
     private void ShowSoundOutputs()
     {
         if (_qa) return;

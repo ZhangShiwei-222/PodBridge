@@ -34,6 +34,7 @@ source.add(ROOT / 'qa/SINGLE-FILE-045.md')
 source.update(ROOT / name for name in ('qa/STARTUP-046.md', 'qa/startup-option-046/Check.csproj', 'qa/startup-option-046/Program.cs'))
 source.update(ROOT / name for name in ('qa/POPUP-RECOVERY-047.md', 'qa/STARTUP-048.md', 'qa/recovery-048/Check.csproj', 'qa/recovery-048/Program.cs'))
 source.add(ROOT / 'qa/BOOT-DATA-049.md')
+source.update(ROOT / name for name in ('qa/release-100/Check.csproj', 'qa/release-100/Program.cs', 'Installer/Setup.cs', 'Installer/Build.ps1'))
 source.update((ROOT / 'Properties' / 'PublishProfiles').glob('*.pubxml'))
 source.update(ROOT / name for name in ('qa/PARITY-MATRIX.md', 'qa/ACCEPTANCE-030.md', 'qa/EAR-DETECTION-031.md', 'qa/ACCEPTANCE-040.md', 'qa/ACCEPTANCE-042.md', 'qa/ACCEPTANCE-043.md', 'qa/Test-AapPreflight.ps1', 'qa/AAP-CONFIGURATION-20261027.md'))
 

@@ -3,6 +3,7 @@ namespace PodBridge;
 /// <summary>Device-specific preferences, keyed by paired classic address, never an ephemeral BLE address.</summary>
 public sealed class HeadphonePreferences
 {
+    public bool SmartConnect { get; set; }
     public bool AutoConnect { get; set; } = true;
     public bool EarDetection { get; set; }
     public bool PlayOnConnect { get; set; }
@@ -22,7 +23,7 @@ public sealed class HeadphonePreferences
     public string? AlternateOutputId { get; set; }
     public static HeadphonePreferences Capture(UserSettings settings) => new()
     {
-        AutoConnect = settings.AutoConnectOnRemoval, EarDetection = settings.AutoEarDetection,
+        SmartConnect = settings.SmartConnect, AutoConnect = settings.AutoConnectOnRemoval, EarDetection = settings.AutoEarDetection,
         PlayOnConnect = settings.AutoPlayOnConnect, PauseOnDisconnect = settings.AutoPauseOnDisconnect,
         UseConnectionVolume = settings.UseConnectionVolume, ConnectionVolume = settings.ConnectionVolume,
         EarMode = settings.EarDetectionMode, RemovalTrigger = settings.EarRemovalTrigger,
@@ -34,7 +35,7 @@ public sealed class HeadphonePreferences
     };
     public void Apply(UserSettings settings)
     {
-        settings.AutoConnectOnRemoval = AutoConnect; settings.AutoEarDetection = EarDetection;
+        settings.SmartConnect = SmartConnect; settings.AutoConnectOnRemoval = AutoConnect; settings.AutoEarDetection = EarDetection;
         settings.AutoPlayOnConnect = PlayOnConnect; settings.AutoPauseOnDisconnect = PauseOnDisconnect;
         settings.UseConnectionVolume = UseConnectionVolume; settings.ConnectionVolume = Math.Clamp(ConnectionVolume, 0, 100);
         settings.EarDetectionMode = new[] { "Pause", "Volume", "Both" }.Contains(EarMode) ? EarMode : "Pause";

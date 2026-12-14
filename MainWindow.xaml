@@ -282,7 +282,7 @@
             <ScrollViewer x:Name="PageScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,10,0">
                 <Grid>
                     <StackPanel Visibility="{Binding HeadphonesVisibility}">
-                        <TextBlock Text="耳机" Style="{StaticResource PageTitle}"/>
+                        <TextBlock Text="我的耳机" Style="{StaticResource PageTitle}"/>
                         <Border Style="{StaticResource SettingCard}">
                             <StackPanel>
                                 <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><ComboBox ItemsSource="{Binding Devices}" SelectedItem="{Binding SelectedDevice}" IsEnabled="{Binding AapHardwareControlsEnabled}" DisplayMemberPath="Name" AutomationProperties.Name="选择已配对耳机" Margin="0,0,10,0"/><Button Grid.Column="1" Content="刷新" Tag="refresh-devices" Click="ActionClick"/></Grid>
@@ -303,10 +303,17 @@
                                         <UniformGrid Columns="3" Margin="0,18,0,0">
                                             <StackPanel><TextBlock Text="左耳" Foreground="{DynamicResource Muted}" FontSize="13"/><TextBlock Text="{Binding LeftBatteryText}" FontSize="22" FontWeight="SemiBold" Margin="0,4,0,0"/></StackPanel>
                                             <StackPanel><TextBlock Text="右耳" Foreground="{DynamicResource Muted}" FontSize="13"/><TextBlock Text="{Binding RightBatteryText}" FontSize="22" FontWeight="SemiBold" Margin="0,4,0,0"/></StackPanel>
-                                            <StackPanel><TextBlock Text="充电盒" Foreground="{DynamicResource Muted}" FontSize="13"/><TextBlock Text="{Binding CaseBatteryText}" FontSize="22" FontWeight="SemiBold" Margin="0,4,0,0"/></StackPanel>
+                                            <StackPanel><TextBlock Text="充电仓" Foreground="{DynamicResource Muted}" FontSize="13"/><TextBlock Text="{Binding CaseBatteryText}" FontSize="22" FontWeight="SemiBold" Margin="0,4,0,0"/></StackPanel>
                                         </UniformGrid>
                                     </StackPanel>
                                 </Grid>
+                                <Expander Header="预计续航与最近电量" Margin="0,12,0,0">
+                                    <StackPanel Margin="8,6">
+                                        <TextBlock Text="{Binding EstimateText}" FontWeight="SemiBold"/>
+                                        <TextBlock Text="仅根据持续放电时的整数电量估算。至少需要 15 分钟且下降 5 个百分点。" Style="{StaticResource Description}"/>
+                                        <TextBlock Text="{Binding HistoryText}" Margin="0,10,0,0" LineHeight="23"/>
+                                    </StackPanel>
+                                </Expander>
                                 <TextBlock Text="{Binding LastSeenText}" Visibility="{Binding DeveloperVisibility}" Style="{StaticResource Description}" Margin="0,10,0,0"/>
                                 <Expander Header="耳机图片" Visibility="{Binding DeveloperVisibility}" Margin="0,10,0,0"><StackPanel Margin="0,8,0,0"><TextBlock Text="可为这副耳机选择本地图片，显示在设置页和电量弹窗；恢复默认后继续使用官方动画。" Style="{StaticResource Description}"/><WrapPanel Margin="0,10,0,0"><Button Content="选择图片" Tag="choose-device-artwork" Click="ActionClick" Margin="0,0,8,0"/><Button Content="恢复默认图片" Tag="reset-device-artwork" Click="ActionClick"/></WrapPanel></StackPanel></Expander>
                             </StackPanel>
@@ -339,7 +346,16 @@
                         </Border>
                         </Expander>
                         <TextBlock Text="耳机行为" Style="{StaticResource SectionTitle}"/>
-<Border Style="{StaticResource SettingCard}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><StackPanel><TextBlock Text="开盖后自动连接"/><TextBlock Text="识别到这副 AirPods 开盖或取出后，自动连接并切换声音输出。" Style="{StaticResource Description}"/></StackPanel><CheckBox Grid.Column="1" Style="{StaticResource Toggle}" IsChecked="{Binding AutoConnectOnRemoval}" AutomationProperties.Name="开盖后自动连接"/></Grid></Border>
+                        <Border Style="{StaticResource SettingCard}">
+                            <StackPanel>
+                                <DockPanel>
+                                    <ComboBox DockPanel.Dock="Right" Width="158" ItemsSource="{Binding ConnectionChoices}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding ConnectionMode}" AutomationProperties.Name="连接偏好"/>
+                                    <TextBlock Text="连接偏好" VerticalAlignment="Center" FontWeight="SemiBold"/>
+                                </DockPanel>
+                                <TextBlock Text="{Binding ConnectionHelp}" Style="{StaticResource Description}"/>
+                                <TextBlock Text="每副耳机单独保存连接偏好和入耳设置。" Style="{StaticResource Description}"/>
+                            </StackPanel>
+                        </Border>
                         <Border Style="{StaticResource SettingCard}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><StackPanel><TextBlock Text="自动入耳检测"/><TextBlock Text="读取入耳状态；摘下暂停，戴上恢复播放。" Style="{StaticResource Description}"/></StackPanel><CheckBox Grid.Column="1" Style="{StaticResource Toggle}" IsChecked="{Binding AutoEarDetection}" AutomationProperties.Name="自动入耳检测"/></Grid></Border>
                         <Border Style="{StaticResource SettingCard}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><StackPanel><TextBlock Text="连接后播放"/><TextBlock Text="耳机连接时继续当前媒体会话。" Style="{StaticResource Description}"/></StackPanel><CheckBox Grid.Column="1" Style="{StaticResource Toggle}" IsChecked="{Binding AutoPlayOnConnect}" AutomationProperties.Name="连接后播放"/></Grid></Border>
                         <Border Style="{StaticResource SettingCard}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><StackPanel><TextBlock Text="断开后暂停"/><TextBlock Text="耳机断开时暂停当前媒体会话。" Style="{StaticResource Description}"/></StackPanel><CheckBox Grid.Column="1" Style="{StaticResource Toggle}" IsChecked="{Binding AutoPauseOnDisconnect}" AutomationProperties.Name="断开后暂停"/></Grid></Border>
@@ -420,9 +436,45 @@
                     <StackPanel Visibility="{Binding GeneralVisibility}">
                         <TextBlock Text="通用设置" Style="{StaticResource PageTitle}"/>
 <Border Style="{StaticResource SettingCard}"><StackPanel><TextBlock Text="弹窗外观" FontWeight="SemiBold"/><UniformGrid Columns="2" Margin="0,12,0,0"><StackPanel Margin="0,0,12,0"><TextBlock Text="位置"/><ComboBox ItemsSource="{Binding PositionChoices}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding PopupPosition}"/></StackPanel><StackPanel><TextBlock Text="尺寸"/><ComboBox ItemsSource="{Binding SizeChoices}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding PopupSize}"/></StackPanel></UniformGrid><TextBlock Text="{Binding PopupDuration, StringFormat=显示时长：{0} 秒}" Margin="0,12,0,0"/><Slider Minimum="2" Maximum="30" TickFrequency="1" IsSnapToTickEnabled="True" Value="{Binding PopupDuration}"/><CheckBox Content="开合与淡入淡出动画" IsChecked="{Binding Animations}" Margin="0,10,0,0"/></StackPanel></Border>
-<Border Style="{StaticResource SettingCard}"><StackPanel><TextBlock Text="托盘图标"/><CheckBox Content="在托盘图标中显示电量" IsChecked="{Binding ShowTrayBattery}" Margin="0,10,0,0"/><TextBlock Text="显示左右耳、充电盒电量；选择图标上的数值。" Style="{StaticResource Description}"/><ComboBox ItemsSource="{Binding TrayChoices}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding TrayMode}" Margin="0,12,0,0"/></StackPanel></Border>
+<Border Style="{StaticResource SettingCard}"><StackPanel><TextBlock Text="托盘图标"/><TextBlock Text="单击打开快捷控制，双击进入控制中心。" Style="{StaticResource Description}"/><CheckBox Content="在托盘图标中显示电量" IsChecked="{Binding ShowTrayBattery}" Margin="0,10,0,0"/><TextBlock Text="显示左右耳、充电盒电量；选择图标上的数值。" Style="{StaticResource Description}"/><ComboBox ItemsSource="{Binding TrayChoices}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding TrayMode}" Margin="0,12,0,0"/></StackPanel></Border>
                         <Border Style="{StaticResource SettingCard}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><StackPanel><TextBlock Text="耳机弹窗"/><TextBlock Text="连接或收到开盒状态时显示耳机与电量。" Style="{StaticResource Description}"/><Button Content="预览弹窗" Tag="preview-popup" Click="ActionClick" HorizontalAlignment="Left" Margin="0,10,0,0"/></StackPanel><CheckBox Grid.Column="1" Style="{StaticResource Toggle}" IsChecked="{Binding ShowPopup}" AutomationProperties.Name="耳机弹窗"/></Grid></Border>
-                        <Border Style="{StaticResource SettingCard}"><StackPanel><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><StackPanel><TextBlock Text="低电量提醒"/><TextBlock Text="耳机电量降至阈值时提醒。" Style="{StaticResource Description}"/></StackPanel><CheckBox Grid.Column="1" Style="{StaticResource Toggle}" IsChecked="{Binding LowBatteryNotification}" AutomationProperties.Name="低电量提醒"/></Grid><Grid Margin="0,15,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><Slider Minimum="5" Maximum="50" TickFrequency="5" IsSnapToTickEnabled="True" Value="{Binding LowBatteryThreshold}" VerticalAlignment="Center" Margin="0,0,12,0" AutomationProperties.Name="低电量提醒阈值"/><TextBlock Grid.Column="1" Text="{Binding LowBatteryThreshold, StringFormat={}{0}%}" MinWidth="36" VerticalAlignment="Center"/></Grid></StackPanel></Border>
+                        <Border Style="{StaticResource SettingCard}">
+                            <StackPanel>
+                                <DockPanel LastChildFill="False">
+                                    <TextBlock Text="低电量提醒" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                    <Button DockPanel.Dock="Right" Content="测试提醒" Tag="preview-low-battery" Click="ActionClick" AutomationProperties.Name="测试低电量提醒"/>
+                                </DockPanel>
+                                <Grid Margin="0,14,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="126"/><ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="54"/><ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions><RowDefinition Height="40"/><RowDefinition Height="40"/></Grid.RowDefinitions>
+                                    <TextBlock VerticalAlignment="Center" Text="任一耳机不高于"/>
+                                    <Slider Grid.Column="1" Minimum="5" Maximum="50" TickFrequency="5" IsSnapToTickEnabled="True" Value="{Binding LowBatteryThreshold}" IsEnabled="{Binding LowBatteryNotification}" VerticalAlignment="Center" AutomationProperties.Name="耳机低电量提醒阈值"/>
+                                    <TextBlock Grid.Column="2" Text="{Binding LowBatteryThreshold, StringFormat={}{0}%}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    <CheckBox Grid.Column="3" Style="{StaticResource Toggle}" IsChecked="{Binding LowBatteryNotification}" AutomationProperties.Name="耳机低电量提醒"/>
+                                    <TextBlock Grid.Row="1" VerticalAlignment="Center" Text="充电仓低于"/>
+                                    <Slider Grid.Row="1" Grid.Column="1" Minimum="5" Maximum="50" TickFrequency="5" IsSnapToTickEnabled="True" Value="{Binding CaseBatteryThreshold}" IsEnabled="{Binding CaseBatteryNotification}" VerticalAlignment="Center" AutomationProperties.Name="充电仓低电量提醒阈值"/>
+                                    <TextBlock Grid.Row="1" Grid.Column="2" Text="{Binding CaseBatteryThreshold, StringFormat={}{0}%}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    <CheckBox Grid.Row="1" Grid.Column="3" Style="{StaticResource Toggle}" IsChecked="{Binding CaseBatteryNotification}" AutomationProperties.Name="充电仓低电量提醒"/>
+                                </Grid>
+                                <CheckBox Content="耳机降至 10% 和 5% 时再次提醒" IsChecked="{Binding TieredAlerts}" Margin="0,8,0,0"/>
+                                <CheckBox Content="5% 时播放提示音" IsChecked="{Binding CriticalSound}" IsEnabled="{Binding TieredAlerts}" Margin="0,8,0,0"/>
+                                <CheckBox Content="正在充电的部件暂停提醒" IsChecked="{Binding SkipChargingAlerts}" Margin="0,8,0,6"/>
+                                <TextBlock Text="提醒会在屏幕右侧显示 12 秒。若充电仓未上报电量，请打开盒盖并靠近电脑。" Style="{StaticResource Description}"/>
+                                <TextBlock Text="{Binding LastBatteryAlert}" FontWeight="SemiBold" Margin="0,6,0,0">
+                                    <TextBlock.Style><Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+                                        <Style.Triggers><DataTrigger Binding="{Binding LastBatteryAlert}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers>
+                                    </Style></TextBlock.Style>
+                                </TextBlock>
+                                <TextBlock Text="{Binding BatteryTestStatus}">
+                                    <TextBlock.Style><Style TargetType="TextBlock" BasedOn="{StaticResource Description}">
+                                        <Style.Triggers><DataTrigger Binding="{Binding BatteryTestStatus}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers>
+                                    </Style></TextBlock.Style>
+                                </TextBlock>
+                            </StackPanel>
+                        </Border>
                         <Border Style="{StaticResource SettingCard}"><StackPanel>
                             <TextBlock Text="托盘颜色与字号"/>
                             <ComboBox ItemsSource="{Binding TrayColorChoices}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding TrayColor}" Margin="0,12,0,10" AutomationProperties.Name="托盘颜色"/>
@@ -487,8 +539,14 @@
                     </StackPanel>
                     <StackPanel Visibility="{Binding SupportVisibility}">
                         <TextBlock Text="支持与诊断" Style="{StaticResource PageTitle}"/>
-                        <Border Style="{StaticResource SettingCard}"><StackPanel><TextBlock Text="PodBridge" FontSize="17" FontWeight="SemiBold"/><TextBlock Text="{Binding VersionText}" Style="{StaticResource Description}"/><TextBlock Text="独立实现的 Windows 耳机工具" Style="{StaticResource Description}"/><TextBlock Text="提供蓝牙广播读取、媒体控制、耳机弹窗、全局热键、音频输出与通知朗读。实际电量和入耳状态取决于设备广播及权限。" Style="{StaticResource Description}" Margin="0,12,0,0"/></StackPanel></Border>
-                        <Border Style="{StaticResource SettingCard}"><StackPanel><TextBlock Text="电量与型号能力"/><TextBlock Text="已配置密钥的耳机可直接解码 BLE 广播中的 1% 电量，无需日常切换驱动。未配置密钥时显示 10% 步进读数；缺失数据保持未知。AirPods 2 已完成本机整数电量验证，不具备降噪 / 通透硬件功能。" Style="{StaticResource Description}"/></StackPanel></Border>
+                        <Border Style="{StaticResource SettingCard}"><StackPanel>
+                            <DockPanel><Button Content="{Binding UpdateButton}" DockPanel.Dock="Right" Tag="check-release" Click="ActionClick"/>
+                                <TextBlock Text="{Binding VersionText}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center"/></DockPanel>
+                            <TextBlock Text="{Binding UpdateText}" Style="{StaticResource Description}"/>
+                            <CheckBox Content="启动后自动检查 GitHub 更新" IsChecked="{Binding CheckForUpdates}" Margin="0,12,0,0"/>
+                        </StackPanel></Border>
+                        <Border Style="{StaticResource SettingCard}"><StackPanel><TextBlock Text="PodBridge" FontSize="17" FontWeight="SemiBold"/><TextBlock Text="独立实现的 Windows 耳机工具" Style="{StaticResource Description}"/><TextBlock Text="提供蓝牙广播读取、媒体控制、耳机弹窗、全局热键、音频输出与通知朗读。实际电量和入耳状态取决于设备广播及权限。" Style="{StaticResource Description}" Margin="0,12,0,0"/></StackPanel></Border>
+                        <Border Style="{StaticResource SettingCard}"><StackPanel><TextBlock Text="电量与型号能力"/><TextBlock Text="已配置密钥的耳机可直接解码 BLE 广播中的 1% 电量，无需日常切换驱动。未匹配身份时不显示附近耳机的电量。AirPods 2 已完成本机整数电量验证，不具备降噪 / 通透硬件功能。" Style="{StaticResource Description}"/></StackPanel></Border>
                         <Border Style="{StaticResource SettingCard}"><StackPanel>
                             <TextBlock Text="功能与使用帮助" FontWeight="SemiBold"/>
                             <TextBlock Text="AirPods 2 的双击动作和麦克风侧配置需要 AAP 写通道；Widgets、多设备同时控制等功能仍在补齐。通知朗读以本机 Windows 返回的访问权限为准。" Style="{StaticResource Description}"/>

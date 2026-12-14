@@ -5,6 +5,8 @@ namespace PodBridge;
 
 public sealed class UserSettings
 {
+    public bool CheckForUpdates { get; set; } = true;
+    public bool SmartConnect { get; set; }
     public bool AutoConnectOnRemoval { get; set; } = true;
     public string Theme { get; set; } = "System";
     public string PopupPosition { get; set; } = "BottomRight";
@@ -37,6 +39,11 @@ public sealed class UserSettings
     public Dictionary<string, HeadphonePreferences> DeviceProfiles { get; set; } = new();
     public bool ShowPopup { get; set; } = true;
     public bool LowBatteryNotification { get; set; } = true;
+    public bool TieredAlerts { get; set; } = true;
+    public bool SkipChargingAlerts { get; set; } = true;
+    public bool CriticalSound { get; set; }
+    public bool CaseBatteryNotification { get; set; } = true;
+    public int CaseBatteryThreshold { get; set; } = 20;
     public bool MinimizeToTray { get; set; } = true;
     public bool StartMinimized { get; set; }
     public bool AutoEarDetection { get; set; }
@@ -65,6 +72,7 @@ public sealed class SettingsStore
             var value = JsonSerializer.Deserialize<UserSettings>(File.ReadAllText(path)) ?? new UserSettings();
             value.RssiThreshold = Math.Clamp(value.RssiThreshold, -100, -35);
             value.LowBatteryThreshold = Math.Clamp(value.LowBatteryThreshold, 5, 50);
+            value.CaseBatteryThreshold = Math.Clamp(value.CaseBatteryThreshold, 5, 50);
             value.HotkeyText = string.IsNullOrWhiteSpace(value.HotkeyText) ? "Ctrl+Alt+P" : value.HotkeyText;
             value.Theme = new[] { "System", "Light", "Dark" }.Contains(value.Theme) ? value.Theme : "System";
             value.PopupDuration = Math.Clamp(value.PopupDuration, 2, 30);

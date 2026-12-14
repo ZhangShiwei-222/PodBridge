@@ -134,7 +134,11 @@ public sealed class ProximityKeyStore
     public async Task ImportAsync(string jsonPath, ulong? expectedDeviceAddress = null, CancellationToken cancellationToken = default)
     {
         using var profile = await ReadJsonFileAsync(jsonPath, expectedDeviceAddress, cancellationToken);
-        Save(profile);
+        // Keep the existing vault for compatibility. Newly imported devices get
+        // independent current-user vaults, always validated against the selected address.
+        if (Path.GetFileName(StorePath) == "proximity-keys.bin")
+            new ProximityKeyStore(DevicePath(profile.DeviceAddress)).Save(profile);
+        else Save(profile);
     }
 
     public void Save(ProximityKeyProfile profile)
@@ -163,8 +167,12 @@ public sealed class ProximityKeyStore
         }
     }
 
+    private string DevicePath(ulong address) => Path.Combine(Path.GetDirectoryName(StorePath)!, $"proximity-{address:X12}.bin");
     public bool TryLoad(ulong? expectedDeviceAddress, out ProximityKeyProfile? profile, out string error)
     {
+        if (expectedDeviceAddress is ulong address && Path.GetFileName(StorePath) == "proximity-keys.bin"
+            && File.Exists(DevicePath(address)))
+            return new ProximityKeyStore(DevicePath(address)).TryLoad(address,out profile,out error);
         profile = null; error = "没有可用的本用户密钥。";
         byte[]? encrypted = null, plain = null;
         try
